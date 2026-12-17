@@ -20,6 +20,11 @@ namespace Tyrant.Framework.Core
             {
                 if (!double.TryParse(Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || double.IsInfinity(n) || double.IsNaN(n))
                     throw new ManifestException(Path + ": expected a finite number.");
+                if (Path.StartsWith("/habitatPreferences/temperatureLimits/", StringComparison.Ordinal)
+                    && (n < sbyte.MinValue || n > sbyte.MaxValue || n != Math.Truncate(n)))
+                    throw new ManifestException(Path + ": enter a whole temperature from -128 to 127.");
+                if (Path == "/habitatPreferences/minWaterArea" && n < 0)
+                    throw new ManifestException(Path + ": minimum water area cannot be negative.");
             }
             else if (Kind == "boolean")
             {

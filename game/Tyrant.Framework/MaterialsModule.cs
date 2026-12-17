@@ -222,7 +222,7 @@ namespace Tyrant.Framework
 
         public static void Patch(HarmonyLib.Harmony harmony)
         {
-            _active = Hook(harmony, "PrehistoricKingdom.AnimalMaterials", m => m.Name == "CalculateKeywords" && m.IsStatic && m.GetParameters().Length == 2, nameof(KeywordTranspiler), transpiler: true)
+            _active = Hook(harmony, "PrehistoricKingdom.AnimalMaterials", m => m.Name == "AddUpdateAnimal" && m.IsStatic && m.GetParameters().Length == 3 && m.GetParameters()[0].ParameterType.FullName == "PrehistoricKingdom.IAnimal", nameof(KeywordTranspiler), transpiler: true)
                 && Hook(harmony, "PrehistoricKingdom.AnimalVisuals", m => m.Name == "SetAnimalMaterialVariation", nameof(AfterVariation), transpiler: false)
                 && Hook(harmony, "PrehistoricKingdom.AnimalGrowthManager", m => m.Name == "UpdateGrowth" && m.GetParameters().Length == 1, nameof(AfterGrowth), transpiler: false);
             if (_active) HookMaterialKeywords(harmony);
@@ -355,24 +355,22 @@ namespace Tyrant.Framework
 
         // ---- hooks ----
 
-        /// <summary>Before every return of CalculateKeywords: keywords = AddKeywords(keywords, animal).</summary>
+        // CalculateKeywords now takes a mode and skin data. Its caller still has the animal in argument zero.
         private static IEnumerable<CodeInstruction> KeywordTranspiler(IEnumerable<CodeInstruction> instructions)
         {
             var add = AccessTools.Method(typeof(MaterialsModule), nameof(AddKeywords));
+            var found = false;
             foreach (var instruction in instructions)
             {
-                if (instruction.opcode == OpCodes.Ret)
-                {
-                    var first = new CodeInstruction(OpCodes.Ldarg_0);
-                    first.labels.AddRange(instruction.labels); // jumps to the return now run our code first
-                    instruction.labels.Clear();
-                    first.blocks.AddRange(instruction.blocks);
-                    instruction.blocks.Clear();
-                    yield return first;
-                    yield return new CodeInstruction(OpCodes.Call, add);
-                }
                 yield return instruction;
+                if (instruction.opcode != OpCodes.Call || !(instruction.operand is MethodInfo method)
+                    || method.Name != "CalculateKeywords" || method.DeclaringType?.FullName != "PrehistoricKingdom.AnimalMaterials"
+                    || !method.ReturnType.IsEnum || Enum.GetUnderlyingType(method.ReturnType) != typeof(int)) continue;
+                found = true;
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Call, add);
             }
+            if (!found) throw new MissingMethodException("AddUpdateAnimal no longer calls CalculateKeywords.");
         }
 
         /// <summary>

@@ -61,8 +61,8 @@ describe('WorkspaceView', () => {
     session.workspace = workspaceStatus({
       stale: true,
       outputs: [
-        { name: 'data', createdUtc: '2026-10-01T10:00:00Z', stale: true },
-        { name: 'source/Assembly-CSharp', createdUtc: '2026-10-02T10:00:00Z', stale: false },
+        { name: 'data', createdUtc: '2026-10-01T10:00:00Z', stale: true, optional: false },
+        { name: 'source/Assembly-CSharp', createdUtc: '2026-10-02T10:00:00Z', stale: false, optional: false },
       ],
     });
     renderWith(WorkspaceView, session);
@@ -71,6 +71,21 @@ describe('WorkspaceView', () => {
     expect(screen.getByText('Code: Assembly-CSharp')).toBeInTheDocument();
     expect(screen.getByText('stale')).toBeInTheDocument();
     expect(screen.getByText(/game was updated/i)).toBeInTheDocument();
+  });
+
+  it('separates older optional exports from current workspace data', () => {
+    const { session } = setup();
+    const createdUtc = '2026-10-01T10:00:00Z';
+    session.workspace = workspaceStatus({ stale: false, outputs: [
+      { name: 'data', createdUtc, stale: false, optional: false },
+      { name: 'assets/models', createdUtc, stale: true, optional: true },
+      { name: 'source/VAddressables', createdUtc, stale: true, optional: true },
+    ] });
+    renderWith(WorkspaceView, session);
+    expect(screen.queryByText(/game was updated/i)).toBeNull();
+    expect(screen.getByText(/2 from an older build/)).toBeInTheDocument();
+    expect(screen.getByText('Code: VAddressables').closest('details')).toBeTruthy();
+    expect(screen.getByText('Game data').closest('details')).toBeNull();
   });
 
   it('installs the dumper when it is missing', async () => {

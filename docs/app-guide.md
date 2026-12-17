@@ -39,8 +39,8 @@ warning or error while you were elsewhere shows ⚠ or ✕ on its title. **Help 
 The game folder, your workspace and its outputs.
 
 
-- **Outputs** lists what the workspace contains and when it was made. After a game update the outputs are marked
-  *stale*; run **Refresh all** again.
+- **Workspace data** shows the asset index, game data and default code. Use **Refresh all** when these are stale.
+  Expand **Optional exports and extra code** to see older copies. Re-export or decompile these individually as needed.
 - **Tyrant in the game** installs MelonLoader (the community's mod loader, version 0.7.3, checksum-verified) and two
   small Tyrant mods: the data dumper, which does nothing during normal play, and the modding framework, which applies
   the mods you install from the Mods tab. **Run data dump** starts the game through Steam, reads every game database at

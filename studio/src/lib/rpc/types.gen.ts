@@ -1168,6 +1168,7 @@ export interface ModSetSpeciesParams {
   localization?: Record<string, string> | null;
   texts?: Record<string, Record<string, string>> | null;
   behaviour?: ModSpeciesBehaviourDto | null;
+  updateDatabase?: boolean;
 }
 
 export interface ModSetSpeciesPortraitsParams {
@@ -1467,6 +1468,7 @@ export interface OutputStatus {
   name: string;
   createdUtc: string;
   stale: boolean;
+  optional: boolean;
 }
 
 export type PreviewKind = "texture" | "model" | "none";

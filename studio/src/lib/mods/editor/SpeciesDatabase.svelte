@@ -196,7 +196,10 @@
     loads++;
   }
 
-  async function save() {
+  async function save(updateDatabase = false) {
+    if (updateDatabase && !(await session.platform.confirm(
+      'Save this species using the latest dumped template? Only edits with matching field paths and types carry over. Obsolete habitat stats and unmatched edits will be discarded. Back up animals.db first and review Habitat afterwards.',
+      'Update database'))) return;
     const sent = creating ? null : sending;
     if (sent && ownBehaviour(sent) && ruleRowsEdited()
       && !(await session.platform.confirm("Saving this behaviour drops your edits to the profile's rules in the full animal record. Save anyway?", 'Save species'))) return;
@@ -206,7 +209,7 @@
       const fields = { speciesId, name, genus, epithet, cost: cost ?? null, stats, dataFields: dataValues, localization };
       const added = creating;
       const start = { startingSkin: startingSkinOf(choice, template), ...startParams(choice) };
-      if (await doc.edit(added ? 'mods.addSpecies' : 'mods.setSpecies', added ? { ...fields, template, ...start } : { ...fields, texts: changedTexts(), behaviour: sent }, { undoable: false })) {
+      if (await doc.edit(added ? 'mods.addSpecies' : 'mods.setSpecies', added ? { ...fields, template, ...start } : { ...fields, texts: changedTexts(), behaviour: sent, ...(updateDatabase ? { updateDatabase: true } : {}) }, { undoable: false })) {
         savedTexts = true;
         selected = speciesId;
         await reload();
@@ -308,6 +311,10 @@
         {#if creating && template}
           <StartingSkinChoice {templates} {template} speciesName={name} value={choice} onChange={(c) => (choice = c)} />
           <p class="hint">The starting skin becomes a skin in this mod: its PNGs, colours, model and portraits are yours to edit on its page.</p>
+        {/if}
+        {#if animal && !creating}
+          <button type="button" disabled={!canSave} onclick={() => save(true)}>Update database</button>
+          <p class="hint">After a PK update, refresh the game data dump first. Updating replaces this record with the new template and reapplies compatible edits.</p>
         {/if}
         <h3>Animal stats</h3>
         <div class="grid">

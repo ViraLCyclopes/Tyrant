@@ -84,22 +84,24 @@
 
 {#if session.workspace}
   {@const ws = session.workspace}
+  {@const optional = ws.outputs.filter(o => o.optional)}
+  {@const older = optional.filter(o => o.stale).length}
   <section class="card" aria-labelledby="outputs-heading">
-    <h2 id="outputs-heading">Outputs</h2>
+    <h2 id="outputs-heading">Workspace data</h2>
     {#if ws.stale}
-      <p class="warn">The game was updated since some outputs were made. Refresh them so they match the current build.</p>
+      <p class="warn">The game was updated. Choose Refresh all to update the stale workspace data below.</p>
     {/if}
     <table class="grid outputs">
       <thead><tr><th>Output</th><th>Made</th><th>Status</th></tr></thead>
       <tbody>
-        {#each ws.outputs as output (output.name)}
+        {#each ws.outputs.filter(o => !o.optional) as output (output.name)}
           <tr>
             <td>{outputLabel(output.name)}</td>
             <td>{formatDate(output.createdUtc)}</td>
             <td>{#if output.stale}<span class="badge warn">stale</span>{:else}<span class="badge ok">current</span>{/if}</td>
           </tr>
         {:else}
-          <tr><td colspan="3" class="hint">Nothing yet. Refresh all decompiles the code, indexes the assets and dumps the game data.</td></tr>
+          <tr><td colspan="3" class="hint">Refresh all decompiles the default assemblies, indexes assets and dumps game data when the dumper is installed.</td></tr>
         {/each}
       </tbody>
     </table>
@@ -108,6 +110,24 @@
       <button onclick={() => report(session.runJob('decompile.run', {}, 'Decompile', tab), summarizeDecompile)} disabled={session.busy}>Decompile code</button>
       <button onclick={() => report(session.runJob('assets.index', undefined, 'Asset index', tab), summarizeIndex)} disabled={session.busy}>Index assets</button>
     </div>
+    {#if optional.length}
+      <details class="optional">
+        <summary>Optional exports and extra code ({optional.length}){older ? ' · ' + older + ' from an older build' : ''}</summary>
+        <p class="hint">Refresh all leaves these files alone. Export assets or decompile extra assemblies again only when you need updated copies.</p>
+        <table class="grid outputs">
+          <thead><tr><th>Output</th><th>Made</th><th>Status</th></tr></thead>
+          <tbody>
+            {#each optional as output (output.name)}
+              <tr>
+                <td>{outputLabel(output.name)}</td>
+                <td>{formatDate(output.createdUtc)}</td>
+                <td>{#if output.stale}<span class="hint">older build</span>{:else}<span class="badge ok">current</span>{/if}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </details>
+    {/if}
   </section>
 
   <section class="card" aria-labelledby="dumper-heading">
@@ -146,4 +166,6 @@
 <style>
   .recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
   .outputs { width: 100%; }
+  .optional { margin-top: 1rem; }
+  .optional summary { cursor: pointer; }
 </style>

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Tyrant.Core.Install;
+using Tyrant.Core.Workspaces;
 using Tyrant.Core.Tests;
 using Tyrant.Rpc.Studio;
 
@@ -12,6 +14,28 @@ public class StudioMethodsTests
         var dir = TestStudio.TempDir();
         await harness.Call("workspace.create", new { dir, gamePath = game.Root });
         return (harness, dir);
+    }
+
+    [Theory]
+    [InlineData("assets/models", true)]
+    [InlineData("assets/textures", true)]
+    [InlineData("assets/species/tyrannosaurus", true)]
+    [InlineData("source/VAddressables", true)]
+    [InlineData("source/Assembly-CSharp", false)]
+    [InlineData("assets/index", false)]
+    [InlineData("data", false)]
+    public async Task Only_default_outputs_trigger_the_workspace_warning(string name, bool optional)
+    {
+        using var game = new FakeGame();
+        var (harness, dir) = await Opened(game);
+        var ws = Workspace.Open(dir);
+        ws.StampOutput(name, new GameFingerprint("old", "old"));
+        if (name != "data") ws.StampOutput("data", GameFingerprint.Compute(new GameInstall(game.Root, null)));
+        var status = await harness.Call("workspace.open", new { dir, gamePath = game.Root });
+        Assert.Equal(!optional, status.GetProperty("stale").GetBoolean());
+        var row = status.GetProperty("outputs").EnumerateArray().Single(o => o.GetProperty("name").GetString() == name);
+        Assert.True(row.GetProperty("stale").GetBoolean());
+        Assert.Equal(optional, row.GetProperty("optional").GetBoolean());
     }
 
     [Fact]
@@ -32,7 +56,7 @@ public class StudioMethodsTests
         var info = await new RpcHarness(TestStudio.Options()).Call("app.info");
 
         Assert.Equal(StudioMethods.ProtocolVersion, info.GetProperty("protocolVersion").GetInt32());
-        Assert.Equal("0.2.1", info.GetProperty("version").GetString());
+        Assert.Equal("0.2.2", info.GetProperty("version").GetString());
     }
 
     [Fact]

@@ -26,22 +26,41 @@ namespace Tyrant.Framework.Core
             new SpeciesStat("babyMassKg", "Baby mass", "kg", 0.001, 1000000, "massAverageBaby"),
             new SpeciesStat("matureAgeYears", "Maturity age", "years", 0.001, 10000, "matureMaxAge", "x"),
             new SpeciesStat("maxAgeYears", "Lifespan", "years", 0.001, 10000, "matureMaxAge", "y"),
+            new SpeciesStat("bedRequirement", "Bed requirement", "fraction (0–1)", 0, 1, "bedRequirement"),
+            new SpeciesStat("vocalizationRangeM", "Vocalization range", "m", 0, 100000, "adultVocalizationAudioRange"),
+            new SpeciesStat("footstepRangeM", "Footstep range", "m", 0, 100000, "adultFootstepAudioRange"),
+        };
+
+        // Read old databases so Studio can refresh them explicitly. Never offer these as current stats.
+        private static readonly SpeciesStat[] Legacy = {
             new SpeciesStat("temperatureMinC", "Minimum temperature", "°C", -100, 100, "minMaxTemperature", "x"),
             new SpeciesStat("temperatureMaxC", "Maximum temperature", "°C", -100, 100, "minMaxTemperature", "y"),
             new SpeciesStat("foliageMin", "Minimum plant coverage", "fraction (0–1)", 0, 1, "minMaxFoliage", "x"),
             new SpeciesStat("foliageMax", "Maximum plant coverage", "fraction (0–1)", 0, 1, "minMaxFoliage", "y"),
             new SpeciesStat("waterMin", "Minimum water", "fraction (0–1)", 0, 1, "minMaxWater", "x"),
             new SpeciesStat("waterMax", "Maximum water", "fraction (0–1)", 0, 1, "minMaxWater", "y"),
-            new SpeciesStat("bedRequirement", "Bed requirement", "fraction (0–1)", 0, 1, "bedRequirement"),
-            new SpeciesStat("vocalizationRangeM", "Vocalization range", "m", 0, 100000, "adultVocalizationAudioRange"),
-            new SpeciesStat("footstepRangeM", "Footstep range", "m", 0, 100000, "adultFootstepAudioRange"),
         };
+
+        public static bool Obsolete(string id) => Legacy.Any(f => f.Id == id);
+        public static bool OldHabitat(string path)
+        {
+            if (path.Length < 2) return false;
+            var end = path.IndexOf('/', 1);
+            var root = end < 0 ? path.TrimStart('/') : path.Substring(1, end - 1);
+            return root == "treeBiomes" || root == "waterAffinity" || Legacy.Any(f => f.Field == root);
+        }
+
+        public static void RequireCurrent(SpeciesEntry entry)
+        {
+            var obsolete = entry.Stats.Keys.FirstOrDefault(Obsolete) ?? entry.Fields.FirstOrDefault(f => OldHabitat(f.Path))?.Path;
+            if (obsolete != null) throw new ManifestException($"Outdated habitat setting '{obsolete}'. Refresh the game data dump, then use Update database on this species in Studio and review Habitat.");
+        }
 
         public static void Validate(IReadOnlyDictionary<string, double> stats)
         {
             foreach (var pair in stats)
             {
-                var field = Fields.FirstOrDefault(f => f.Id == pair.Key) ?? throw new ManifestException($"Unknown species stat '{pair.Key}'.");
+                var field = Fields.Concat(Legacy).FirstOrDefault(f => f.Id == pair.Key) ?? throw new ManifestException($"Unknown species stat '{pair.Key}'.");
                 if (double.IsNaN(pair.Value) || double.IsInfinity(pair.Value) || pair.Value < field.Min || pair.Value > field.Max)
                     throw new ManifestException($"{field.Label} must be between {field.Min} and {field.Max} {field.Unit}.");
             }

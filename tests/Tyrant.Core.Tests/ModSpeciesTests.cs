@@ -9,6 +9,29 @@ namespace Tyrant.Core.Tests;
 public class ModSpeciesTests
 {
     [Fact]
+    public void Updating_database_replaces_retired_fields_and_preserves_matching_overrides()
+    {
+        using var game = new FakeGame();
+        var ws = Workspace.Create(Path.Combine(game.LibraryRoot, "workspace"), new GameInstall(game.Root, null));
+        var mod = ModProject.Create(ws, "animal-pack", null, null);
+        var entry = mod.AddSpecies([Template()], "new-animal", "Allosaurus Anax", "Animal", "Example", "animal");
+        entry.Stats["temperatureMinC"] = 5;
+        entry.Fields.Add(new AnimalField { Path = "/treeBiomes", Editable = true, Value = "Desert" });
+        entry.Fields.Add(new AnimalField { Path = "/kept", Editable = true, Value = "custom", TemplateValue = "old" });
+        Assert.Throws<ManifestException>(() => SpeciesStats.RequireCurrent(entry));
+        var template = new SpeciesTemplateStats(null, new Dictionary<string, double>())
+        {
+            Fields = [new AnimalField { Path = "/habitatPreferences/treeBiomes", Editable = true, Value = "Forest", TemplateValue = "Forest" },
+                new AnimalField { Path = "/kept", Editable = true, Value = "new", TemplateValue = "new" }]
+        };
+        mod.SetSpecies(entry.Id, entry.Name, entry.Genus, entry.Epithet, null, entry.Stats, template: template, updateDatabase: true);
+        var updated = Assert.Single(ModProject.Open(ws, mod.Id).Manifest.Species);
+        SpeciesStats.RequireCurrent(updated);
+        Assert.Equal("custom", updated.Fields.Single(f => f.Path == "/kept").Value);
+        Assert.Equal("Forest", updated.Fields.Single(f => f.Path.EndsWith("/treeBiomes")).Value);
+    }
+
+    [Fact]
     public void Unity_project_is_outside_shared_mod_and_reopening_preserves_authored_files()
     {
         using var game = new FakeGame();

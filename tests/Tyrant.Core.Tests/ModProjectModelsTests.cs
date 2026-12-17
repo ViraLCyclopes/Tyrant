@@ -81,6 +81,11 @@ public class ModProjectModelsTests
 
         Assert.Matches($@"^models/carcharodontosaurus-{skinId}-[0-9a-f]{{8}}\.glb$", mod.Manifest.Skins[0].Model);
         Assert.Empty(mod.Manifest.Models);
+        var original = mod.Manifest.Skins[0].Model!;
+        File.AppendAllText(glb, " ");
+        mod.ReplaceModel(install, Index(), SpeciesSkinsReader.Load(ws), reader, glb, null, null, skinId);
+        Assert.False(File.Exists(Path.Combine(mod.Dir, original)));
+        Assert.True(File.Exists(Path.Combine(mod.Dir, mod.Manifest.Skins[0].Model!)));
     }
 
     [Fact]
@@ -99,7 +104,7 @@ public class ModProjectModelsTests
     }
 
     [Fact]
-    public void Replacing_twice_keeps_the_first_files_for_undo()
+    public void Replacing_twice_retires_only_the_previous_generated_files()
     {
         var (game, ws, install, mod, reader, glb) = Setup();
         using var _ = game;
@@ -110,8 +115,35 @@ public class ModProjectModelsTests
         mod.ReplaceModel(install, Index(), SpeciesSkinsReader.Load(ws), reader, glb, "Carcharodontosaurus", null, null);
 
         Assert.NotEqual(first, Assert.Single(mod.Manifest.Models).File);
+        Assert.False(File.Exists(Path.Combine(mod.Dir, first)));
+        Assert.False(File.Exists(Path.Combine(mod.Dir, ModelFiles.Lod(first, 0))));
+        Assert.False(File.Exists(Path.Combine(mod.Dir, ModelFiles.Report(first))));
+        Assert.True(File.Exists(glb));
+        Assert.True(File.Exists(Path.Combine(mod.Dir, mod.Manifest.Models[0].File)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Replacement_preserves_shared_or_hand_edited_files(bool shared)
+    {
+        var (game, ws, install, mod, reader, glb) = Setup();
+        using var _ = game;
+        var species = SpeciesSkinsReader.Load(ws);
+        mod.ReplaceModel(install, Index(), species, reader, glb, "Carcharodontosaurus", null, null);
+        var first = mod.Manifest.Models[0].File;
+        if (shared)
+        {
+            mod.AddSkin(ws, install, Index(), reader, species, "Carcharodontosaurus", "Spiked", "1",
+                new SkinTemplateOptions(Male: true, Female: false, Maps: false));
+            mod.Manifest.Skins[0].Model = first;
+        }
+        else File.AppendAllText(Path.Combine(mod.Dir, first), "hand edited");
+        File.AppendAllText(glb, " ");
+        mod.ReplaceModel(install, Index(), species, reader, glb, "Carcharodontosaurus", null, null);
         Assert.True(File.Exists(Path.Combine(mod.Dir, first)));
         Assert.True(File.Exists(Path.Combine(mod.Dir, ModelFiles.Lod(first, 0))));
+        Assert.True(File.Exists(Path.Combine(mod.Dir, ModelFiles.Report(first))));
     }
 
     [Fact]
@@ -129,7 +161,7 @@ public class ModProjectModelsTests
     }
 
     [Fact]
-    public void Removing_a_model_keeps_its_files()
+    public void Removing_a_model_retires_its_files()
     {
         var (game, ws, install, mod, reader, glb) = Setup();
         using var _ = game;
@@ -139,7 +171,9 @@ public class ModProjectModelsTests
         mod.RemoveModel("Carcharodontosaurus", null);
 
         Assert.Empty(mod.Manifest.Models);
-        Assert.True(File.Exists(Path.Combine(mod.Dir, file))); // undo can bring it back
+        Assert.False(File.Exists(Path.Combine(mod.Dir, file)));
+        Assert.False(File.Exists(Path.Combine(mod.Dir, ModelFiles.Report(file))));
+        Assert.True(File.Exists(glb));
     }
 
     [Fact]

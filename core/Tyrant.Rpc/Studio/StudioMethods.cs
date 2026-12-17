@@ -190,14 +190,19 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
         return new DiagnosticsResult(text.ToString());
     }
 
+    // Keep the global warning actionable: only outputs produced by Refresh all can trigger it.
+    private static bool RefreshedByDefault(string name) =>
+        name is "data" or "assets/index" || (name.StartsWith("source/", StringComparison.Ordinal)
+            && DecompileService.DefaultAssemblies.Contains(name["source/".Length..], StringComparer.OrdinalIgnoreCase));
+
     internal static WorkspaceStatus StatusOf(Workspace ws, GameInstall install, string componentDir)
     {
         var current = GameFingerprint.Compute(install);
         var stale = ws.StaleOutputs(current);
         var outputs = ws.Outputs().OrderBy(kv => kv.Key, StringComparer.Ordinal)
-            .Select(kv => new OutputStatus(kv.Key, kv.Value.CreatedUtc, stale.Contains(kv.Key)))
+            .Select(kv => new OutputStatus(kv.Key, kv.Value.CreatedUtc, stale.Contains(kv.Key), !RefreshedByDefault(kv.Key)))
             .ToList();
-        return new WorkspaceStatus(ws.Dir, install.RootDir, install.SteamAppId, current.BuildGuid, stale.Count > 0, outputs,
+        return new WorkspaceStatus(ws.Dir, install.RootDir, install.SteamAppId, current.BuildGuid, outputs.Any(o => o.Stale && !o.Optional), outputs,
             ModLoaderInstaller.GetState(install),
             File.Exists(Path.Combine(ws.DataDir, "manifest.json")),
             File.Exists(AssetIndex.PathIn(ws)),

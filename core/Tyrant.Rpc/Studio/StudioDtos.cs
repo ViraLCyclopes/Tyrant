@@ -12,7 +12,7 @@ public sealed record InstallInfo(string RootDir, string? SteamAppId, string Buil
 
 public sealed record WorkspaceOpenParams(string Dir, string? GamePath = null);
 
-public sealed record OutputStatus(string Name, DateTimeOffset CreatedUtc, bool Stale);
+public sealed record OutputStatus(string Name, DateTimeOffset CreatedUtc, bool Stale, bool Optional);
 
 public sealed record WorkspaceStatus(string Dir, string GameRoot, string? SteamAppId, string BuildGuid, bool Stale,
     IReadOnlyList<OutputStatus> Outputs, InstallState Dumper, bool HasData, bool HasAssetIndex, bool HasSource,

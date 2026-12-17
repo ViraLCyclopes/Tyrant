@@ -24,6 +24,17 @@ async function setupWith(detail: ReturnType<typeof modDetail>) {
 }
 
 describe('ModDoc', () => {
+  it('model imports and replacements do not create undo snapshots', async () => {
+    const { rpc, doc } = await setupWith(modDetail({ models: [] }));
+    const model = { target: 'Carch', skin: null, file: 'models/old.glb', lods: [], errors: [], warnings: [], stale: false, origin: null, originChanged: false };
+    rpc.on('mods.replaceModel', () => modDetail({ models: [model] }));
+    await doc.edit('mods.replaceModel', { target: model.target, file: 'old.glb' });
+    expect(doc.canUndo).toBe(false);
+    rpc.on('mods.replaceModel', () => modDetail({ models: [{ ...model, file: 'models/new.glb' }] }));
+    await doc.edit('mods.replaceModel', { target: model.target, file: 'new.glb' });
+    expect(doc.canUndo).toBe(false);
+  });
+
   it('undo and redo of a prefab edit put the prefab files back as they were', async () => {
     const beforeFiles = { 'spinosaurus.json': '{"format":1,"target":"Spinosaurus","fields":[]}' };
     const afterFiles = { 'spinosaurus.json': '{"format":1,"target":"Spinosaurus","fields":[{"object":"","component":"AnimalPhysics","field":"x","value":1}]}' };

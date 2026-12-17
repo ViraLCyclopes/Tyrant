@@ -99,7 +99,8 @@ export class ModDoc {
       if (!values) return true; // nothing changed
       try {
         const next = (await this.rpc.call(method, { id: this.id, revision: before.revision, ...values } as never)) as ModDetail;
-        if (options.undoable === false) this.undoStack = [];
+        // Model changes can retire files that manifest snapshots cannot restore.
+        if (method === 'mods.replaceModel' || method === 'mods.removeModel' || options.undoable === false) this.undoStack = [];
         else this.push(this.undoStack, snapshotOf(before));
         this.redoStack = [];
         this.detail = next;

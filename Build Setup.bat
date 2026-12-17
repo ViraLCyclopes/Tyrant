@@ -1,5 +1,6 @@
 @echo off
-rem Builds Tyrant's Setup program (Tyrant_<version>_x64-setup.exe) into the release folder next to this file.
+rem Builds Tyrant's Setup program (Tyrant_<version>_x64-setup.exe) and the framework zip (Tyrant-Framework-<version>.zip)
+rem into the release folder next to this file.
 rem Needs the .NET 10 SDK, Node and Rust (see README.md, "The Tyrant app").
 setlocal
 title Building Tyrant Setup
@@ -18,7 +19,7 @@ echo Building Tyrant's Setup program; this takes a few minutes...
 call npm run build:app || goto :failed
 
 echo.
-echo Done. The Setup program is in: "%~dp0release"
+echo Done. The Setup program and the framework zip are in: "%~dp0release"
 start "" "%~dp0release"
 pause
 exit /b 0

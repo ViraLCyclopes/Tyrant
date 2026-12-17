@@ -17,7 +17,7 @@ public sealed partial class ModProject
     /// <summary>
     /// Adds (or replaces) a model: for a skin (<paramref name="skinId"/>), else for a species named by <paramref name="target"/>
     /// or by the prefab <paramref name="prefabRef"/> (Assets tab). The .glb (or an .fbx, converted by Blender through
-    /// <paramref name="converter"/>) is copied under a content-hashed name, so an earlier model's files stay for undo; a
+    /// <paramref name="converter"/>) is copied under a content-hashed name, with obsolete generated copies retired after saving; a
     /// model with errors is refused and mod.json is left as it was. <paramref name="rig"/>: the rig edit the model is made
     /// for (Send's; an empty one clears it). Without it the rig edit is read from the file (its .rig.json or its bones, see
     /// <see cref="PreviewModelRig"/>) and put on as <paramref name="rigChoice"/> says.
@@ -101,7 +101,7 @@ public sealed partial class ModProject
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(glbPath)))[..8].ToLowerInvariant();
-        var stem = TextureExporter.Sanitize(speciesId).ToLowerInvariant() + (skin is null ? "" : "-" + skin.Id);
+        var stem = ModelStem(speciesId, skin?.Id);
         var file = $"{ModelsFolder}/{stem}-{hash}.glb";
         var destination = Path.Combine(Dir, file.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -113,6 +113,7 @@ public sealed partial class ModProject
         if (report.Errors.Count > 0)
             throw new TyrantException(TyrantErrorCode.ModInvalid, $"The model was not added: {string.Join(" ", report.Errors)}");
 
+        var replaced = skin is null ? Manifest.Models.FirstOrDefault(m => m.Target == speciesId)?.File : skin.Model;
         if (skin is not null)
         {
             skin.Model = file;
@@ -127,7 +128,42 @@ public sealed partial class ModProject
             Manifest.Models.Add(new ModelReplacement { Target = speciesId, Key = prefab.ContainerPath, File = file, Rig = effective, HeadRig = headRig });
         }
         Save();
+        if (!string.IsNullOrEmpty(replaced)) RetireModel(replaced, stem, originPath);
         return report;
+    }
+
+    // Only retire the exact previous import. Neither a manifest nor a report can nominate arbitrary files for deletion.
+    private static string ModelStem(string species, string? skin) =>
+        TextureExporter.Sanitize(species).ToLowerInvariant() + (skin is null ? "" : "-" + skin);
+
+    private void RetireModel(string file, string stem, string? source)
+    {
+        var prefix = $"{ModelsFolder}/{stem}-";
+        if (!file.StartsWith(prefix, StringComparison.Ordinal) || !file.EndsWith(".glb", StringComparison.Ordinal)
+            || file.Length != prefix.Length + 12 || file.IndexOfAny(['/', '\\', ':'], ModelsFolder.Length + 1) >= 0) return;
+        try
+        {
+            var path = Path.GetFullPath(Path.Combine(Dir, file));
+            bool Same(string other) => string.Equals(path, Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+            if ((source != null && Same(source)) || ModelEntries().Any(e => Same(Path.Combine(Dir, e.File))) ||
+                (File.GetAttributes(Path.GetDirectoryName(path)!) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+            var report = ModelBuilder.ReadReport(Dir, file);
+            if (report?.Source != file || report.Lods is null || report.Stamp != ModelBuilder.Stamp(path)) return;
+            using (var stream = File.OpenRead(path))
+                if (!Convert.ToHexString(SHA256.HashData(stream)).StartsWith(file.Substring(prefix.Length, 8), StringComparison.OrdinalIgnoreCase)) return;
+            for (var i = 0; i < report.Lods.Count; i++)
+            {
+                var lod = ModelFiles.Lod(file, i);
+                if (report.Lods[i]?.File == lod) File.Delete(Path.Combine(Dir, lod));
+            }
+            File.Delete(path);
+            File.Delete(Path.Combine(Dir, ModelFiles.Report(file)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // The replacement is committed. A locked file must not turn success into an apparent failure.
+        }
     }
 
     /// <summary>
@@ -218,23 +254,29 @@ public sealed partial class ModProject
         return Rigging.RigRules.Problems(rig, info, hasModel: true, where, perSkin: skin is not null);
     }
 
-    /// <summary>Stops replacing a model (the files stay, so undo can bring it back); a rig edit stays, on the game's mesh.</summary>
+    /// <summary>Retires the unused generated model files after saving; a rig edit stays, on the game's mesh.</summary>
     public void RemoveModel(string target, string? skinId)
     {
+        string removed;
         if (skinId is not null)
         {
             var skin = Skin(skinId);
             if (skin.Model is null) throw new TyrantException(TyrantErrorCode.TargetNotFound, $"Skin '{skin.Name}' has no model of its own.");
+            removed = skin.Model;
+            target = skin.Species;
+            skinId = skin.Id;
             skin.Model = null;
         }
         else
         {
             var entry = Manifest.Models.FirstOrDefault(m => string.Equals(m.Target, target, StringComparison.Ordinal) && m.File.Length > 0)
                 ?? throw new TyrantException(TyrantErrorCode.TargetNotFound, $"'{Id}' does not replace the model of '{target}'.");
+            removed = entry.File;
             if (entry.Rig is { Count: > 0 }) entry.File = "";
             else Manifest.Models.Remove(entry);
         }
         Save();
+        RetireModel(removed, ModelStem(target, skinId), null);
     }
 
     /// <summary>The rig edit of a skin (its own), or of a species (its entry); null for none.</summary>

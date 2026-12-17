@@ -73,6 +73,7 @@ public sealed class ModChecker(Func<AssetRecord, (int Width, int Height)?> sizeO
                 errors.Add($"Species {entry.Id}: starts from skin number {entry.StartingSkin} of {entry.Base}, but {entry.Base} only has {string.Join(", ", template.Skins.Select(s => $"{s.Index} {s.Name}"))}, so the game would skip the species. Pick one of those on the species' page.");
             try
             {
+                SpeciesStats.RequireCurrent(entry);
                 SpeciesDatabase.ValidateEffective(entry.Stats, templateStats?.Invoke(entry.Base)?.Stats ?? new Dictionary<string, double>());
             }
             catch (ManifestException ex) { errors.Add($"Species {entry.Id}: {ex.Message}"); }

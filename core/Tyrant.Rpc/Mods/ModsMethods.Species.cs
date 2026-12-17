@@ -39,7 +39,7 @@ public sealed record ModSetSpeciesParams(string Id, string Revision, string Spec
     int? Cost, IReadOnlyDictionary<string, double> Stats, IReadOnlyDictionary<string, string>? DataFields = null,
     IReadOnlyDictionary<string, string>? Localization = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Texts = null,
-    ModSpeciesBehaviourDto? Behaviour = null);
+    ModSpeciesBehaviourDto? Behaviour = null, bool UpdateDatabase = false);
 
 public sealed record ModSpeciesParams(string Id, string SpeciesId);
 /// <summary>DeleteFiles: its files, language files, icon and Blender projects go to the Recycle Bin too.</summary>
@@ -190,7 +190,7 @@ public sealed partial class ModsMethods
             catch (ManifestException ex) { throw new TyrantException(TyrantErrorCode.ModInvalid, ex.Message); }
         }
         var template = SpeciesDatabase.Template(ws, entry.Base);
-        mod.SetSpecies(p.SpeciesId, p.Name, p.Genus, p.Epithet, p.Cost, p.Stats, p.DataFields, template, p.Localization);
+        mod.SetSpecies(p.SpeciesId, p.Name, p.Genus, p.Epithet, p.Cost, p.Stats, p.DataFields, template, p.Localization, p.UpdateDatabase);
         if (behaviour != null) mod.SetSpeciesBehaviour(p.SpeciesId, behaviour, BehaviourCatalog.Basis(BehaviourCatalog.Load(ws), template?.Fields));
         if (p.Texts != null) mod.SetSpeciesTexts(p.SpeciesId, p.Texts);
     }, "updated species " + p.SpeciesId);

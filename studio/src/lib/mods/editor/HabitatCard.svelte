@@ -2,22 +2,22 @@
   import type { ModAnimalFieldDto } from '$lib/rpc/types.gen';
   import { BIOMES, flagList, flagText } from './speciesIdentity';
 
-  /** What fences hold a species and how it feels about water, with plain names, from its full animal record: `values` is the record's edits (path → text), shared with the Full animal record and saved with the species. */
+  /** What fences hold a species and its habitat requirements, with plain names, from its full animal record: `values` is the record's edits (path → text), shared with the Full animal record and saved with the species. */
   let { fields, values = $bindable() }: { fields: ModAnimalFieldDto[]; values: Record<string, string> } = $props();
 
   type Option = readonly [value: string, label: string];
   const FENCE_HEIGHT: Option[] = [['Height1M', '1 m'], ['Height2_5M', '2.5 m'], ['Height4M', '4 m'], ['Height6M', '6 m']];
   const FENCE_STRENGTH: Option[] = ['None', 'Low', 'Medium', 'High', 'Extreme'].map((n) => [n, n]);
-  const WATER: Option[] = [
-    ['StrongDislike', 'Hates water'], ['MediumDislike', 'Dislikes water'], ['MildDislike', 'Slightly dislikes water'], ['Ambivalent', "Doesn't mind water"],
-    ['MildLike', 'Slightly likes water'], ['MediumLike', 'Likes water'], ['StrongLike', 'Loves water'],
-  ];
+  const temperatures = [
+    ['minimumTolerance', 'Minimum tolerance'], ['minimumComfort', 'Minimum comfort'],
+    ['maximumComfort', 'Maximum comfort'], ['maximumTolerance', 'Maximum tolerance'],
+  ].map(([key, label]) => ({ path: '/habitatPreferences/temperatureLimits/' + key, label }));
 
   const heightPath = '/MinFenceHeight';
   const strengthPath = '/MinFenceStrength';
-  const waterPath = '/waterAffinity';
+  const waterPath = '/habitatPreferences/minWaterArea';
   const depthPath = '/minimumWaterDepth';
-  const biomesPath = '/treeBiomes';
+  const biomesPath = '/habitatPreferences/treeBiomes';
   const nurseryPath = '/nurseryBackgroundBiome';
   const BIOME_OPTIONS: Option[] = BIOMES.map((b) => [b, b]);
 
@@ -66,7 +66,18 @@
     {@render pick(nurseryPath, 'Nursery background', BIOME_OPTIONS)}
     {@render pick(heightPath, 'Fence height', FENCE_HEIGHT)}
     {@render pick(strengthPath, 'Fence strength', FENCE_STRENGTH)}
-    {@render pick(waterPath, 'Water liking', WATER)}
+    {#if has(waterPath)}
+      <label>Minimum water area
+        <input type="number" min="0" step="any" required value={valueAt(waterPath)} oninput={(e) => (values[waterPath] = e.currentTarget.value)} />
+      </label>
+    {/if}
+    {#each temperatures as { path, label } (path)}
+      {#if has(path)}
+        <label>{label} (&#176;C)
+          <input type="number" min="-128" max="127" step="1" required value={valueAt(path)} oninput={(e) => (values[path] = e.currentTarget.value)} />
+        </label>
+      {/if}
+    {/each}
     {#if has(depthPath)}
       <label>Minimum water depth (m)
         <input type="number" min="0" step="any" value={valueAt(depthPath)} oninput={(e) => (values[depthPath] = e.currentTarget.value)} />
@@ -74,7 +85,7 @@
       </label>
     {/if}
   </div>
-  <span class="hint">Plant coverage, water, temperature and bed are in Animal stats. Space per animal is on the Social card.</span>
+  <span class="hint">Edit plant coverage under habitatPreferences / natureCover in the full record. Space per animal is on the Social card.</span>
 </section>
 
 <style>

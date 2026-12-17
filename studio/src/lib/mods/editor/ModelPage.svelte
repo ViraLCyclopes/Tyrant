@@ -191,6 +191,7 @@
     <OpenInBlender species={model.target} mod={doc.id} skin={model.skin ?? undefined} />
   </div>
   <p class="hint">
+    Model imports and removals clear Undo history. Replacing or removing a model deletes its unused generated copy. Keep your original export.
     Made in Blender from Tyrant's export: keep the armature, its bone names and the growth shape keys. Sculpt or edit with the Basis selected
     in Shape Keys and the growth keys follow it; do not repeat the change on them, and do not use Voxel Remesh (it deletes them). Name extra meshes …_LOD1 / …_LOD2 to use your own levels of detail; otherwise
     Tyrant makes them. To replace the model, export a .glb or .fbx (use Export model for Tyrant… in Blender's Tyrant panel to keep a rig

@@ -137,6 +137,7 @@ namespace Tyrant.Framework
                 ScriptableObject? data = null;
                 try
                 {
+                    SpeciesStats.RequireCurrent(entry);
                     if (list.Cast<object>().Any(a => Field(a, "speciesID") as string == id))
                         throw new InvalidOperationException("species identity already exists");
                     var template = originals.FirstOrDefault(a => string.Equals(Field(a, "speciesID") as string, entry.Base, StringComparison.Ordinal));
@@ -153,6 +154,7 @@ namespace Tyrant.Framework
                     // The species' own profile first: record edits then land on its copy, never on the vanilla one.
                     if (entry.Behaviour != null) SpeciesBehaviourBuilder.Apply(data, entry.Behaviour, originals, id, fieldEditor);
                     fieldEditor.Apply(data, SpeciesBehaviours.FieldsToApply(entry), f => SpeciesBehaviours.AlwaysApply(entry, f));
+                    ApplyHabitatOverrides(data, entry);
                     data.name = id;
                     Set(data, "speciesID", id);
                     Set(data, "shortSpeciesID", id);
@@ -274,6 +276,30 @@ namespace Tyrant.Framework
         private static object? StaticValue(Type type, string name) => Members.GetStatic(type, name);
         private static void Set(object data, string name, object? value) =>
             (AccessTools.Field(data.GetType(), name) ?? throw new MissingFieldException(data.GetType().FullName, name)).SetValue(data, value);
+
+        private static void ApplyHabitatOverrides(object data, SpeciesEntry entry)
+        {
+            const string root = "/habitatPreferences/";
+            var changed = entry.Fields.Where(f => f.Editable && f.Value != f.TemplateValue && f.Path.StartsWith(root, StringComparison.Ordinal))
+                .Select(f => f.Path.Substring(root.Length)).ToList();
+            if (changed.Count == 0) return;
+            var preferences = Field(data, "habitatPreferences") ?? throw new MissingFieldException("habitatPreferences");
+            var mark = AccessTools.Method(preferences.GetType(), "SetOverride") ?? throw new MissingMethodException("SetOverride");
+            var flags = mark.GetParameters()[0].ParameterType;
+            foreach (var path in changed.Select(p => p.Split('/')).Select(parts =>
+                parts[0] == "natureCover" && parts.Length > 1 ? parts[1] : parts[0]).Distinct())
+            {
+                var name = path switch
+                {
+                    "treeBiomes" => "Biome", "minWaterArea" => "Water", "temperatureLimits" => "Temperature",
+                    "forest" => "Forest", "shrub" => "Shrub", "barren" => "Barren", "plains" => "Plains",
+                    "aquascape" => "Aquascape", "pickiness" => "Pickiness", _ => null
+                };
+                if (name != null) mark.Invoke(preferences, new object[] { Enum.Parse(flags, name), true });
+            }
+            Set(data, "habitatPreferences", preferences); // boxed struct
+            AccessTools.Method(data.GetType(), "InvalidateResolvedEnvironment")?.Invoke(data, null);
+        }
 
         private static void ApplyStats(object data, IReadOnlyDictionary<string, double> stats)
         {

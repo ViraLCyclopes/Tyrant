@@ -61,7 +61,7 @@ public sealed partial class ModProject
     }
 
     public void SetSpecies(string id, string name, string genus, string epithet, int? cost, IReadOnlyDictionary<string, double> stats,
-        IReadOnlyDictionary<string, string>? fields = null, SpeciesTemplateStats? template = null, IReadOnlyDictionary<string, string>? localization = null)
+        IReadOnlyDictionary<string, string>? fields = null, SpeciesTemplateStats? template = null, IReadOnlyDictionary<string, string>? localization = null, bool updateDatabase = false)
     {
         var index = Manifest.Species.FindIndex(s => s.Id == id);
         if (index < 0) throw new TyrantException(TyrantErrorCode.TargetNotFound, $"No species '{id}' in this mod.");
@@ -70,7 +70,23 @@ public sealed partial class ModProject
         try { SpeciesStats.Validate(stats); }
         catch (ManifestException ex) { throw new TyrantException(TyrantErrorCode.ModInvalid, ex.Message); }
         var old = Manifest.Species[index];
-        var copiedFields = SpeciesDatabase.FillEmptyObjects(old.Fields.Count > 0 ? old.Fields : template?.Fields ?? [], template?.Fields)
+        if (updateDatabase)
+        {
+            if (template == null || !template.Fields.Any(f => f.Path.StartsWith("/habitatPreferences/", StringComparison.Ordinal))
+                || template.Fields.Any(f => SpeciesStats.OldHabitat(f.Path)))
+                throw new TyrantException(TyrantErrorCode.DataMissing, "Refresh the game data dump before updating this species. Its template has no current habitat record.");
+            var overrides = old.Fields.Where(f => f.Editable).ToDictionary(f => f.Path, f => f);
+            var edits = new Dictionary<string, string>();
+            foreach (var current in template.Fields.Where(f => f.Editable))
+            {
+                if (!overrides.TryGetValue(current.Path, out var prior) || prior.Kind != current.Kind) continue;
+                var value = fields?.GetValueOrDefault(current.Path) ?? prior.Value;
+                if (value != prior.TemplateValue) edits[current.Path] = value;
+            }
+            fields = edits;
+            stats = stats.Where(pair => !SpeciesStats.Obsolete(pair.Key)).ToDictionary();
+        }
+        var copiedFields = updateDatabase ? template!.Fields.Select(f => f.Copy()).ToList() : SpeciesDatabase.FillEmptyObjects(old.Fields.Count > 0 ? old.Fields : template?.Fields ?? [], template?.Fields)
             .Select(f => f.Copy()).ToList();
         foreach (var pair in fields ?? new Dictionary<string, string>())
         {
