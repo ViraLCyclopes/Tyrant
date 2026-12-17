@@ -70,34 +70,21 @@ public sealed partial class ModProject
         try { SpeciesStats.Validate(stats); }
         catch (ManifestException ex) { throw new TyrantException(TyrantErrorCode.ModInvalid, ex.Message); }
         var old = Manifest.Species[index];
+        List<AnimalField> copiedFields;
         if (updateDatabase)
         {
-            if (template == null || !template.Fields.Any(f => f.Path.StartsWith("/habitatPreferences/", StringComparison.Ordinal))
-                || template.Fields.Any(f => SpeciesStats.OldHabitat(f.Path)))
-                throw new TyrantException(TyrantErrorCode.DataMissing, "Refresh the game data dump before updating this species. Its template has no current habitat record.");
-            var overrides = old.Fields.Where(f => f.Editable).ToDictionary(f => f.Path, f => f);
-            var edits = new Dictionary<string, string>();
-            foreach (var current in template.Fields.Where(f => f.Editable))
-            {
-                if (!overrides.TryGetValue(current.Path, out var prior) || prior.Kind != current.Kind) continue;
-                var value = fields?.GetValueOrDefault(current.Path) ?? prior.Value;
-                if (value != prior.TemplateValue) edits[current.Path] = value;
-            }
-            fields = edits;
+            copiedFields = RefreshFields(old, template, fields);
+            fields = null;
             stats = stats.Where(pair => !SpeciesStats.Obsolete(pair.Key)).ToDictionary();
         }
-        var copiedFields = updateDatabase ? template!.Fields.Select(f => f.Copy()).ToList() : SpeciesDatabase.FillEmptyObjects(old.Fields.Count > 0 ? old.Fields : template?.Fields ?? [], template?.Fields)
+        else copiedFields = SpeciesDatabase.FillEmptyObjects(old.Fields.Count > 0 ? old.Fields : template?.Fields ?? [], template?.Fields)
             .Select(f => f.Copy()).ToList();
         foreach (var pair in fields ?? new Dictionary<string, string>())
         {
             var field = copiedFields.FirstOrDefault(f => f.Path == pair.Key && f.Editable)
                 ?? throw new TyrantException(TyrantErrorCode.ModInvalid, "Unknown or read-only animal field: " + pair.Key);
             field.Value = pair.Value;
-            try { field.Validate(); }
-            catch (ManifestException ex) { throw new TyrantException(TyrantErrorCode.ModInvalid, ex.Message); }
-            if (SpeciesDatabase.IsWholeNumberField(field.Path)
-                && !int.TryParse(field.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
-                throw new TyrantException(TyrantErrorCode.ModInvalid, $"{field.Path}: a group size must be a whole number of 0 or more.");
+            ValidateEdit(field);
         }
         Manifest.Species[index] = new SpeciesEntry
         {
@@ -146,6 +133,57 @@ public sealed partial class ModProject
             for (var i = 0; i < oldValues.Count; i++) entry.Fields[i].Value = oldValues[i];
             throw;
         }
+    }
+
+    private static void ValidateEdit(AnimalField field)
+    {
+        try { field.Validate(); }
+        catch (ManifestException ex) { throw new TyrantException(TyrantErrorCode.ModInvalid, ex.Message); }
+        if (SpeciesDatabase.IsWholeNumberField(field.Path)
+            && !int.TryParse(field.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+            throw new TyrantException(TyrantErrorCode.ModInvalid, $"{field.Path}: a group size must be a whole number of 0 or more.");
+    }
+
+    private static List<AnimalField> RefreshFields(SpeciesEntry old, SpeciesTemplateStats? template,
+        IReadOnlyDictionary<string, string>? pending = null)
+    {
+        if (template == null || !template.Fields.Any(f => f.Path.StartsWith("/habitatPreferences/", StringComparison.Ordinal))
+            || template.Fields.Any(f => SpeciesStats.OldHabitat(f.Path)))
+            throw new TyrantException(TyrantErrorCode.DataMissing, $"Refresh the game data dump. {old.Base} has no current habitat record.");
+        var prior = old.Fields.Where(f => f.Editable).ToDictionary(f => f.Path);
+        var result = template.Fields.Select(f => f.Copy()).ToList();
+        foreach (var field in result)
+        {
+            if (!field.Editable || !prior.TryGetValue(field.Path, out var previous) || previous.Kind != field.Kind) continue;
+            var value = pending?.GetValueOrDefault(field.Path) ?? previous.Value;
+            if (value == previous.TemplateValue) continue;
+            field.Value = value;
+            ValidateEdit(field);
+        }
+        return result;
+    }
+
+    // Stage all changes before committing this mod's SQLite transaction. Leave current species and non-database files alone.
+    public int UpdateOutdatedSpecies(Func<string, SpeciesTemplateStats?> template, string backupDirectory)
+    {
+        var updates = Manifest.Species.Where(s => SpeciesStats.OutdatedSetting(s) != null).Select(s =>
+        {
+            var basis = template(s.Base);
+            var fields = RefreshFields(s, basis);
+            var stats = s.Stats.Where(p => !SpeciesStats.Obsolete(p.Key)).ToDictionary();
+            SpeciesDatabase.ValidateEffective(stats, basis!.Stats);
+            return (Species: s, Fields: fields, Stats: stats);
+        }).ToList();
+        if (updates.Count == 0) return 0;
+        Directory.CreateDirectory(backupDirectory);
+        AnimalDatabaseFile.CopySnapshot(DatabasePath, Path.Combine(backupDirectory, AnimalDatabaseFile.FileName));
+        foreach (var update in updates)
+        {
+            update.Species.Fields = update.Fields;
+            update.Species.Stats = update.Stats;
+        }
+        SaveSpecies();
+        return updates.Count;
     }
 
     private void SaveSpecies()

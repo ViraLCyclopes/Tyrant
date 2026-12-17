@@ -317,7 +317,7 @@ public class AssetIntegrationTests(RealGameIndex real) : IClassFixture<RealGameI
     {
         Skip.If(RealGameIndex.GameDir is null, "TYRANT_GAME_DIR not set");
         var aaDir = AssetSession.AaDirOf(real.Install);
-        var catalog = AddressablesCatalog.Load(Path.Combine(aaDir, "catalog.json"));
+        var catalog = AddressablesCatalog.Load(AddressablesCatalog.PathIn(aaDir));
 
         var entry = Assert.Single(catalog.Entries, e => e.InternalId == SkinTexture && e.ShortResourceType == "Texture2D");
         Assert.Contains(entry.Keys, k => k.Length == 32 && k.All(Uri.IsHexDigit));

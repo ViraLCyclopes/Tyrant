@@ -15,13 +15,13 @@ public sealed class AssetIndexer
 
     /// <param name="scan">Reads one source into records, adding its archive names (tests pass a fake); null reads the game's files.</param>
     public AssetIndexer(Func<AssetSession, AssetSource, Dictionary<string, string>, List<AssetRecord>>? scan = null) =>
-        _scan = scan ?? ((session, source, archives) => source.BuiltIn ? ScanBuiltIn(session, source, archives) : ScanBundle(session.Manager, source.FullPath, source.Key, archives));
+        _scan = scan ?? ((session, source, archives) => source.BuiltIn ? ScanBuiltIn(session, source, archives) : ScanBundle(session, source.FullPath, source.Key, archives));
 
     /// <param name="previous">The last index: sources whose size and write time are unchanged are copied from it instead of read again.</param>
     public AssetIndex Build(GameInstall install, IProgress<JobProgress>? progress, CancellationToken ct, AssetIndex? previous = null)
     {
         var aaDir = AssetSession.AaDirOf(install);
-        var catalogPath = Path.Combine(aaDir, "catalog.json");
+        var catalogPath = AddressablesCatalog.PathIn(aaDir);
         var sources = AssetSources.Discover(install);
         var bundles = sources.Where(s => !s.BuiltIn).ToList();
         var warnings = new List<string>();
@@ -39,7 +39,7 @@ public sealed class AssetIndexer
         }
         else if (bundles.Count > 0)
         {
-            warnings.Add("No catalog.json next to the bundles (new Addressables format?), so GUIDs and missing-bundle detection are unavailable.");
+            warnings.Add("No catalog.bin or catalog.json next to the bundles, so GUIDs and missing-bundle detection are unavailable.");
         }
 
         var records = new List<AssetRecord>();
@@ -49,6 +49,9 @@ public sealed class AssetIndexer
         var reusable = previous is { IsOutdatedFormat: false } ? previous : null; // an older format is rebuilt in full
         var known = reusable?.Sources.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase) ?? new Dictionary<string, IndexedSource>(StringComparer.OrdinalIgnoreCase);
         var oldRecords = reusable?.Assets.ToLookup(a => a.Bundle, StringComparer.OrdinalIgnoreCase);
+        // Revisit only the prefabs whose scripts could not be resolved by the previous indexer.
+        var retryScripts = bundles.Any(b => b.Key.Contains("_monoscripts_", StringComparison.OrdinalIgnoreCase))
+            && reusable != null && !reusable.Assets.Any(a => !a.IsBuiltIn && a.Script != null);
         using var session = new AssetSession(install);
         for (var i = 0; i < sources.Count; i++)
         {
@@ -56,7 +59,8 @@ public sealed class AssetIndexer
             var source = sources[i];
             var info = new FileInfo(source.FullPath);
             var stamp = new IndexedSource(source.Key, info.Length, info.LastWriteTimeUtc.Ticks);
-            if (known.TryGetValue(source.Key, out var old) && old == stamp && oldRecords is not null)
+            if (known.TryGetValue(source.Key, out var old) && old == stamp && oldRecords is not null
+                && !(retryScripts && !source.BuiltIn && oldRecords[source.Key].Any(a => a.Type == "MonoBehaviour" && a.Script == null)))
             {
                 records.AddRange(oldRecords[source.Key]);
                 foreach (var (name, owner) in reusable!.Archives) if (string.Equals(owner, source.Key, StringComparison.OrdinalIgnoreCase)) archives.TryAdd(name, owner);
@@ -120,15 +124,16 @@ public sealed class AssetIndexer
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    private static List<AssetRecord> ScanBundle(AssetsManager manager, string path, string relative, Dictionary<string, string> archives)
+    private static List<AssetRecord> ScanBundle(AssetSession session, string path, string relative, Dictionary<string, string> archives)
     {
+        var manager = session.Manager;
         var bundle = manager.LoadBundleFile(path, true);
         var result = new List<AssetRecord>();
         for (var i = 0; i < bundle.file.BlockAndDirInfo.DirectoryInfos.Count; i++)
         {
-            if (!bundle.file.IsAssetsFile(i)) continue;
+            if (!AssetSession.IsObjectFile(bundle.file, i)) continue;
             archives.TryAdd(bundle.file.BlockAndDirInfo.DirectoryInfos[i].Name, relative); // "CAB-…", as other bundles reference it
-            var file = manager.LoadAssetsFileFromBundle(bundle, i, false);
+            var file = session.OpenObjectFile(bundle, i);
             var containers = ReadContainers(manager, file);
             foreach (var info in file.file.AssetInfos)
             {

@@ -1,4 +1,6 @@
 using Tyrant.Core.Dumping;
+using Tyrant.Core.Install;
+using Tyrant.Core.Workspaces;
 using Tyrant.Core.Mods;
 using Tyrant.Core.Tests;
 using Tyrant.Dumper.Serialization;
@@ -8,6 +10,45 @@ namespace Tyrant.Rpc.Tests;
 
 public class SpeciesDatabaseRpcTests
 {
+    [Fact]
+    public async Task Bulk_update_backs_up_reviewed_databases_and_skips_current_or_changed_mods()
+    {
+        using var game = new FakeGame();
+        var (h, dir, _) = await AssetFixtures.Opened(game);
+        var ws = Workspace.Open(dir);
+        var dump = new DumpResult();
+        dump.Objects.Add(new DumpObject(typeof(object), new EngineObjectInfo("PrehistoricKingdom.AnimalData", "Test", 1),
+            """{"speciesID":"Test","habitatPreferences":{"minWaterArea":12},"kept":4}"""));
+        DumpWriter.Write(ws.DataDir, dump, [], new DumpManifest { RequestId = "r1", BuildGuid = "b" });
+        ws.StampOutput(DumpRunner.OutputName, GameFingerprint.Compute(new GameInstall(game.Root, null)));
+        await h.Call("workspace.open", new { dir, gamePath = game.Root });
+        SpeciesEntry Animal(string id, bool old) => new()
+        {
+            Id = id, Base = "Test", Name = id, Genus = "Test", Epithet = id,
+            Stats = old ? new() { ["foliageMax"] = 0.5 } : new(),
+            Fields = [new AnimalField { Path = "/kept", Kind = "number", TemplateValue = "2", Value = "3", Editable = true }]
+        };
+        var pack = ModProject.Create(ws, "pack", null, null);
+        var changed = ModProject.Create(ws, "changed", null, null);
+        AnimalDatabaseFile.Save(pack.DatabasePath, [Animal("first", true), Animal("other", true), Animal("current", false)]);
+        AnimalDatabaseFile.Save(changed.DatabasePath, [Animal("another", true)]);
+        var preview = await h.Call("mods.previewDatabaseUpdates");
+        var revisions = preview.GetProperty("mods").EnumerateArray().ToDictionary(
+            m => m.GetProperty("id").GetString()!, m => m.GetProperty("revision").GetString()!);
+        Assert.Equal(2, revisions.Count);
+        AnimalDatabaseFile.Save(changed.DatabasePath, [Animal("different", true)]);
+        var result = await h.Call("mods.updateDatabases", new { revisions });
+        Assert.Equal(2, result.GetProperty("updated").GetInt32());
+        Assert.Single(result.GetProperty("problems").EnumerateArray());
+        var backup = Path.Combine(result.GetProperty("backupDir").GetString()!, "pack", "animals.db");
+        Assert.Equal(2, AnimalDatabaseFile.Read(backup).Count(s => s.Stats.ContainsKey("foliageMax")));
+        var saved = AnimalDatabaseFile.Read(pack.DatabasePath);
+        Assert.All(saved, s => Assert.Null(SpeciesStats.OutdatedSetting(s)));
+        Assert.Single(saved.Single(s => s.Id == "current").Fields);
+        Assert.Equal("3", saved.Single(s => s.Id == "first").Fields.Single(f => f.Path == "/kept").Value);
+        Assert.Equal("different", AnimalDatabaseFile.Read(changed.DatabasePath).Single().Id);
+    }
+
     [Fact]
     public async Task Check_warns_about_a_dump_an_older_tyrant_made_until_it_is_made_again()
     {

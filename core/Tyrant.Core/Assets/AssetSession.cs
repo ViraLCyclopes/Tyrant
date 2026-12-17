@@ -21,6 +21,29 @@ public sealed class AssetSession : IDisposable
 
     internal AssetsManager Manager => _manager;
 
+    // Recent builds put the scripts for animal prefabs in a separate bundle. Register it with
+    // the same manager before resolving m_Script, including when opening a prefab outside indexing.
+    private string[]? _scriptBundles;
+    internal AssetsFileInstance OpenObjectFile(BundleFileInstance bundle, int index)
+    {
+        var file = _manager.LoadAssetsFileFromBundle(bundle, index, false);
+        if (file.file.Metadata.Externals.Count == 0 || !file.file.AssetInfos.Any(a => a.TypeId == (int)AssetClassID.MonoBehaviour))
+            return file;
+        _scriptBundles ??= Directory.GetFiles(_aaDir, "*_monoscripts_*.bundle", SearchOption.AllDirectories);
+        foreach (var path in _scriptBundles)
+        {
+            var scripts = _manager.LoadBundleFile(path, true);
+            for (var i = 0; i < scripts.file.BlockAndDirInfo.DirectoryInfos.Count; i++)
+            {
+                var name = scripts.file.BlockAndDirInfo.DirectoryInfos[i].Name;
+                if (file.file.Metadata.Externals.Any(e => string.Equals(Path.GetFileName(e.PathName), name, StringComparison.OrdinalIgnoreCase))
+                    && IsObjectFile(scripts.file, i))
+                    _manager.LoadAssetsFileFromBundle(scripts, i, false);
+            }
+        }
+        return file;
+    }
+
     private bool _packageLoaded;
     private readonly HashSet<string> _databases = new(StringComparer.Ordinal);
 
@@ -37,6 +60,16 @@ public sealed class AssetSession : IDisposable
             _packageLoaded = true;
         }
         if (_databases.Add(file.file.Metadata.UnityVersion)) _manager.LoadClassDatabaseFromPackage(file.file.Metadata.UnityVersion);
+    }
+
+    // Raw texture/audio streams can pass AssetsTools' serialized-file heuristic by chance.
+    // They remain in the bundle for streaming, but have no object table to enumerate.
+    internal static bool IsObjectFile(AssetBundleFile bundle, int index)
+    {
+        var name = bundle.BlockAndDirInfo.DirectoryInfos[index].Name;
+        return !name.EndsWith(".resS", StringComparison.OrdinalIgnoreCase)
+            && !name.EndsWith(".resource", StringComparison.OrdinalIgnoreCase)
+            && bundle.IsAssetsFile(index);
     }
 
     public static string AaDirOf(GameInstall install) => Path.Combine(install.StreamingAssetsDir, "aa");
@@ -76,8 +109,8 @@ public sealed class AssetSession : IDisposable
             var bundle = _manager.LoadBundleFile(path, true);
             for (var i = 0; i < bundle.file.BlockAndDirInfo.DirectoryInfos.Count; i++)
             {
-                if (!bundle.file.IsAssetsFile(i)) continue;
-                var file = _manager.LoadAssetsFileFromBundle(bundle, i, false);
+                if (!IsObjectFile(bundle.file, i)) continue;
+                var file = OpenObjectFile(bundle, i);
                 var info = file.file.AssetInfos.FirstOrDefault(a => a.PathId == asset.PathId);
                 if (info is null) continue;
                 // A game update can reuse an object number for another kind of object: never hand back the wrong one.

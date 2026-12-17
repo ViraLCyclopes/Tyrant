@@ -29,6 +29,43 @@
       deletingBusy = false;
     }
   }
+  let updating = $state(false);
+  let updateMessage = $state('');
+  let updateProblems = $state<string[]>([]);
+
+  async function updateDatabases() {
+    if (updating) return;
+    updating = true;
+    updateMessage = '';
+    updateProblems = [];
+    try {
+      const preview = await tab.safely(() => session.rpc.call('mods.previewDatabaseUpdates'));
+      if (!preview) return;
+      updateProblems = preview.problems;
+      if (!preview.mods.length) {
+        updateMessage = 'No outdated species found in the workspace databases that could be read.';
+        return;
+      }
+      const count = preview.mods.reduce((n, mod) => n + mod.species.length, 0);
+      const names = preview.mods.map(mod => mod.id + ' - ' + mod.species.join(', ')).join('\n');
+      const message = 'Update ' + count + ' species across ' + preview.mods.length + ' workspace mod(s)?\n\n' + names + '\n\n' +
+        'Tyrant will back up each animals.db first. Compatible edits carry over. Obsolete stats and unmatched edits are dropped. ' +
+        'Only saved changes are included. Installed copies stay unchanged.';
+      if (!(await session.platform.confirm(message, 'Update outdated databases'))) return;
+      const revisions = Object.fromEntries(preview.mods.map(mod => [mod.id, mod.revision]));
+      const result = await tab.safely(() => session.rpc.call('mods.updateDatabases', { revisions }));
+      if (!result) return;
+      updateProblems = [...preview.problems, ...result.problems];
+      updateMessage = 'Updated ' + result.updated + ' species.' +
+        (result.updated ? ' Reopen affected editors, review Habitat and reinstall the updated mods.' : '') +
+        (result.backupDir ? ' Backups saved in ' + result.backupDir : '');
+      checks = {};
+      await refresh();
+    } finally {
+      updating = false;
+    }
+  }
+
   let cleaning = $state(false);
   let checks = $state<Record<string, ModCheckReport>>({});
   let newId = $state('');
@@ -131,6 +168,9 @@
 <button class="ghost" onclick={addFromZip} disabled={session.busy}>Add mod from zip…</button>
 <button class="ghost" onclick={() => extractTextures(session, tab)} disabled={session.busy}>Extract textures…</button>
 <button class="ghost" onclick={() => (cleaning = !cleaning)}>Clean up skin numbers…</button>
+<button class="ghost" onclick={updateDatabases} disabled={session.busy || updating}>{updating ? 'Checking databases...' : 'Update outdated databases'}</button>
+{#if updateMessage}<p class="hint" role="status">{updateMessage}</p>{/if}
+{#each updateProblems as problem}<p class="warn">Skipped {problem}</p>{/each}
 {#if cleaning}<CleanSkins />{/if}
 
 {#if list && !list.frameworkInstalled}

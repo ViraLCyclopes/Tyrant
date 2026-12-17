@@ -23,6 +23,21 @@ function setup(mods: ModRow[], frameworkInstalled = false) {
 }
 
 describe('ModsView', () => {
+  it('updates only the reviewed database revisions after confirmation', async () => {
+    const { session, rpc, platform } = setup([row()]);
+    rpc.on('mods.previewDatabaseUpdates', () => ({ mods: [{ id: 'red-spot', revision: 'abc', species: ['Example', 'Second'] }], problems: [] }));
+    rpc.on('mods.updateDatabases', () => ({ updated: 2, backupDir: 'backup-folder', problems: [] }));
+    renderWith(ModsView, session);
+    platform.confirmAnswer = false;
+    await fireEvent.click(screen.getByRole('button', { name: 'Update outdated databases' }));
+    await waitFor(() => expect(platform.confirms[0]).toContain('Example, Second'));
+    expect(rpc.callsTo('mods.updateDatabases')).toHaveLength(0);
+    platform.confirmAnswer = true;
+    await fireEvent.click(await screen.findByRole('button', { name: 'Update outdated databases' }));
+    expect(await screen.findByText(/Updated 2 species.*backup-folder/)).toBeInTheDocument();
+    expect(rpc.callsTo('mods.updateDatabases')[0]?.params).toEqual({ revisions: { 'red-spot': 'abc' } });
+  });
+
   it('says when the game changed a mod\'s looks and brings them in', async () => {
     const { rpc, session } = setup([row({ state: 'changed', enabled: true, gameLooks: true })], true);
     rpc.on('mods.looksChanges', () => ({ changes: [{ folder: 'materials/skins/blue', gameChanged: true, projectChanged: false }] }));

@@ -267,6 +267,27 @@ export interface DataTypesResult {
   errors: string[];
 }
 
+export interface DatabaseCandidate {
+  id: string;
+  revision: string;
+  species: string[];
+}
+
+export interface DatabasePreview {
+  mods: DatabaseCandidate[];
+  problems: string[];
+}
+
+export interface DatabaseUpdateParams {
+  revisions: Record<string, string>;
+}
+
+export interface DatabaseUpdateResult {
+  updated: number;
+  backupDir: string | null;
+  problems: string[];
+}
+
 export interface DecompileItem {
   assembly: string;
   success: boolean;
@@ -1801,6 +1822,7 @@ export interface RpcMethods {
   "mods.modelPreview": { params: ModModelPreviewParams; result: ModModelPreview };
   "mods.portraits": { params: ModPortraitsParams; result: ModPortraitsResult };
   "mods.prefabFields": { params: ModPrefabFieldsParams; result: ModPrefabFields };
+  "mods.previewDatabaseUpdates": { params: void; result: DatabasePreview };
   "mods.readModelRig": { params: ModReadModelRigParams; result: ModModelRigPreviewDto };
   "mods.rebuildModels": { params: ModRebuildModelsParams; result: ModDetail };
   "mods.remove": { params: ModIdParams; result: ModsListResult };
@@ -1854,6 +1876,7 @@ export interface RpcMethods {
   "mods.textures": { params: ModIdParams; result: ModTexturesResult };
   "mods.thinFilm": { params: ModThinFilmParams; result: ModThinFilm };
   "mods.thumbnail": { params: ModThumbnailParams; result: ModThumbnailResult };
+  "mods.updateDatabases": { params: DatabaseUpdateParams; result: DatabaseUpdateResult };
   "mods.vanillaSkins": { params: ModVanillaSkinsParams; result: ModVanillaSkinList };
   "sounds.forSpecies": { params: SoundsForSpeciesParams; result: SoundsForSpeciesResult };
   "sounds.matchFolder": { params: SoundsMatchFolderParams; result: SoundsMatchFolderResult };

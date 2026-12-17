@@ -47,12 +47,16 @@ namespace Tyrant.Framework.Core
             if (path.Length < 2) return false;
             var end = path.IndexOf('/', 1);
             var root = end < 0 ? path.TrimStart('/') : path.Substring(1, end - 1);
-            return root == "treeBiomes" || root == "waterAffinity" || Legacy.Any(f => f.Field == root);
+            return root == "treeBiomes" || root == "waterAffinity" || root == "naturePreferences"
+                || root == "slopeAvoidance" || Legacy.Any(f => f.Field == root);
         }
+
+        public static string? OutdatedSetting(SpeciesEntry entry) =>
+            entry.Stats.Keys.FirstOrDefault(Obsolete) ?? entry.Fields.FirstOrDefault(f => OldHabitat(f.Path))?.Path;
 
         public static void RequireCurrent(SpeciesEntry entry)
         {
-            var obsolete = entry.Stats.Keys.FirstOrDefault(Obsolete) ?? entry.Fields.FirstOrDefault(f => OldHabitat(f.Path))?.Path;
+            var obsolete = OutdatedSetting(entry);
             if (obsolete != null) throw new ManifestException($"Outdated habitat setting '{obsolete}'. Refresh the game data dump, then use Update database on this species in Studio and review Habitat.");
         }
 

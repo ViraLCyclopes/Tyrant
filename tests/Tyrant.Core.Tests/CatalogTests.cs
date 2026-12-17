@@ -13,6 +13,79 @@ public class CatalogTests
         CatalogFixture.Bundle("StandaloneWindows64/test_assets/t_test_d.png_abc.bundle"),
         new CatalogFixture.Entry(TexturePath, CatalogFixture.AssetProvider, "UnityEngine.Texture2D", [TexturePath, Guid], [0]));
 
+    // Synthetic v2 catalog. The two string keys point to one texture with a shared-prefix path.
+    private static byte[] BinarySample(bool cycle = false)
+    {
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        uint Words(params uint[] words)
+        {
+            var start = (uint)buffer.Position;
+            foreach (var word in words) writer.Write(word);
+            return start;
+        }
+        uint Text(string text, bool wide = false)
+        {
+            var bytes = (wide ? Encoding.Unicode : Encoding.ASCII).GetBytes(text);
+            writer.Write(bytes.Length);
+            var start = (uint)buffer.Position;
+            writer.Write(bytes);
+            return wide ? start | 0x80000000u : start;
+        }
+        uint TypeName(string name) => Words(0, Text(name));
+        uint Key(string value) => Words(TypeName("System.String"), Words(Text(value), '/'));
+        Words(0x0de38942, 2, 0, 0, 0, 0, 0, 0);
+        var prefix = Words(Text("Assets/Art"), uint.MaxValue);
+        var leaf = Words(Text("Animals/T_Test_D.png", true), prefix);
+        var path = leaf | 0x40000000u;
+        var bundle = Words(0, Text(AddressablesCatalog.RuntimePathToken + "/a.bundle"),
+            Text(CatalogFixture.BundleProvider), uint.MaxValue, 0, 0, TypeName(CatalogFixture.BundleType));
+        var dependency = Words(4, bundle) + 4;
+        var texture = Words(path, path, Text(CatalogFixture.AssetProvider), dependency, 0, 0, TypeName("UnityEngine.Texture2D"));
+        var set = Words(4, texture) + 4;
+        var table = Words(16, Key(Guid), set, Key(TexturePath), set) + 4;
+        buffer.Position = 8;
+        writer.Write(table);
+        if (cycle)
+        {
+            buffer.Position = leaf + 4;
+            writer.Write(leaf);
+        }
+        return buffer.ToArray();
+    }
+
+    [Fact]
+    public void Binary_catalog_joins_keys_and_includes_dependencies_without_keys()
+    {
+        using var game = new FakeGame();
+        var path = Path.Combine(game.Root, "catalog.bin");
+        File.WriteAllBytes(path, BinarySample());
+        Assert.Equal(path, AddressablesCatalog.PathIn(game.Root));
+        var entries = AddressablesCatalog.Load(path).Entries;
+        Assert.Equal(2, entries.Count);
+        var texture = Assert.Single(entries, e => !e.IsBundle);
+        Assert.Equal(TexturePath, texture.InternalId);
+        Assert.Equal("Texture2D", texture.ShortResourceType);
+        Assert.Contains(Guid, texture.Keys);
+        Assert.Contains(TexturePath, texture.Keys);
+        Assert.True(entries[Assert.Single(texture.Dependencies)].IsBundle);
+    }
+
+    [Fact]
+    public void Broken_binary_catalog_is_reported_without_following_invalid_offsets_or_cycles()
+    {
+        using var game = new FakeGame();
+        var path = Path.Combine(game.Root, "catalog.bin");
+        var invalidOffset = BinarySample();
+        Array.Fill(invalidOffset, byte.MaxValue, 8, 4);
+        foreach (var sample in new[] { BinarySample()[..15], invalidOffset, BinarySample(cycle: true), new byte[32] })
+        {
+            File.WriteAllBytes(path, sample);
+            var ex = Assert.Throws<TyrantException>(() => AddressablesCatalog.Load(path));
+            Assert.Equal(TyrantErrorCode.CatalogInvalid, ex.Code);
+        }
+    }
+
     [Fact]
     public void Parses_entries_keys_and_dependencies()
     {

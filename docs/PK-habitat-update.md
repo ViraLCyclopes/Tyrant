@@ -2,7 +2,7 @@
 
 Back up the mod folder, including animals.db. Refresh the workspace game data dump using the updated game. A pre-update dump lacks the new habitat fields.
 
-1. In Studio, open each existing species and select **Update database**. Confirm to save the current form against the refreshed vanilla template. Repeat for every species in the mod.
+1. Save pending edits. On the Mods tab choose **Update outdated databases** to preview all workspace species with legacy habitat settings. Confirm to save a backup under `backups/species` and update each affected mod. Reopen species editors to see changes. For a single species use **Update database** on its species page instead.
 2. Review **Habitat**. Choose biomes, minimum water area and the four temperature limits. The old water affinity and water fractions cannot determine an area. Enter whole degrees in increasing order from minimum tolerance through the comfort range to maximum tolerance.
 3. In the full animal record, review **habitatPreferences / natureCover** for forest, shrub, plains, barren and aquascape. Check the rest of the record, especially indexed arrays whose order may have changed.
 4. Save the species, run Check, reinstall and test spawning in a sandbox before republishing. Verify materials, rigs, growth and save/reload.

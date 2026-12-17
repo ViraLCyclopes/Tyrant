@@ -13,7 +13,7 @@ public sealed record CatalogEntry(
     public string ShortResourceType => ResourceType[(ResourceType.LastIndexOf('.') + 1)..];
 }
 
-/// <summary>Reader for an Addressables 1.x content catalog (catalog.json).</summary>
+/// <summary>Reads JSON and binary Addressables catalogs.</summary>
 public sealed class AddressablesCatalog
 {
     public const string RuntimePathToken = "{UnityEngine.AddressableAssets.Addressables.RuntimePath}";
@@ -22,14 +22,22 @@ public sealed class AddressablesCatalog
 
     public IReadOnlyList<CatalogEntry> Entries { get; }
 
+    public static string PathIn(string directory)
+    {
+        var binary = Path.Combine(directory, "catalog.bin");
+        return File.Exists(binary) ? binary : Path.Combine(directory, "catalog.json");
+    }
+
     public static AddressablesCatalog Load(string path)
     {
         string json;
         try
         {
+            if (Path.GetExtension(path).Equals(".bin", StringComparison.OrdinalIgnoreCase))
+                return new AddressablesCatalog(new BinaryCatalog(File.ReadAllBytes(path)).Read());
             json = File.ReadAllText(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or OverflowException)
         {
             throw Invalid($"Cannot read the Addressables catalog '{path}': {ex.Message}", ex);
         }
