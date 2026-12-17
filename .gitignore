@@ -72,3 +72,4 @@ unity/**/Assets/Animals/
 # design specs, plans and their working files stay local
 .superpowers/
 docs/superpowers/
+.claude/
