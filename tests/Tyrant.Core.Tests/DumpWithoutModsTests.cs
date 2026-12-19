@@ -19,6 +19,8 @@ public class DumpWithoutModsTests
         var install = new GameInstall(game.Root, null);
         Directory.CreateDirectory(ModLoaderInstaller.RecordDir(install));
         File.WriteAllText(Path.Combine(ModLoaderInstaller.RecordDir(install), "install.json"), """{"installedLoader":true,"files":[],"createdDirs":[]}""");
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader"));
         return install;
     }
 

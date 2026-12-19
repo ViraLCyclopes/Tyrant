@@ -613,3 +613,5 @@ Needs the game. Steps marked **(game)** start the game.
      missing or different and offers **Update Tyrant in game**; after it the warning is gone and installed mods are still there.
 196. Close the game, move `version.dll` and the `MelonLoader` folder out of the game folder: Workspace shows the same warning, and
      **Update Tyrant in game** brings MelonLoader back (mods stay).
+197. **(game, ask first)** Without MelonLoader (`version.dll` moved out), **Run data dump** does not start the game and offers
+     **Install dumper**, which brings MelonLoader back.
