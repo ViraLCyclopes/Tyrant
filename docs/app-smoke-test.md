@@ -600,3 +600,12 @@ Needs the game. Steps marked **(game)** start the game.
      the sound; a custom species' own sounds play for it, not for its template.
 190. **(game)** Breathing / body sounds replaced for a species play for that species (they come through AnimalAudioComp).
 191. **(game)** Other game sounds (humans, vehicles, building, ambience) still play normally with a sound mod installed.
+
+## A data dump that fails
+
+192. **(game, ask first)** With the game data stale and the rest current, Workspace says only the game data is from before the
+     update and points to **Run data dump**. Run it: the game opens, closes by itself, and the row turns current.
+193. **(game, ask first)** Run the data dump and close the game yourself while it loads: within about 10 s Tyrant shows an
+     error that starts with "The game closed before the data dump was written", with the log's reason, and the old data stays.
+194. **(ask first)** Quit Steam's launch dialog (or cancel the launch): **Refresh all** ends with a red "Data dump failed: The
+     game did not start…" in the log, after the other steps' "done".

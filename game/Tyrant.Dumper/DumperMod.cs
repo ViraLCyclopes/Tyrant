@@ -129,15 +129,15 @@ namespace Tyrant.Dumper
 
         private void Finish(DumpRequest request, string requestPath, DumpResult result, List<LanguageTable> languages)
         {
+            var manifest = new DumpManifest
+            {
+                RequestId = request.requestId,
+                BuildGuid = request.buildGuid ?? "",
+                DumperVersion = Info.Version,
+                CreatedUtc = DateTime.UtcNow.ToString("o"),
+            };
             try
             {
-                var manifest = new DumpManifest
-                {
-                    RequestId = request.requestId,
-                    BuildGuid = request.buildGuid ?? "",
-                    DumperVersion = Info.Version,
-                    CreatedUtc = DateTime.UtcNow.ToString("o"),
-                };
                 WriteAudioEvents(request.outputDir); // before manifest.json: Tyrant takes the folder as soon as that appears
                 DumpWriter.Write(request.outputDir, result, languages, manifest);
                 LoggerInstance.Msg("Dump written: " + result.Objects.Count + " objects, " + result.Errors.Count + " errors.");
@@ -145,6 +145,8 @@ namespace Tyrant.Dumper
             catch (Exception ex)
             {
                 LoggerInstance.Error("Could not write the dump: " + ex);
+                try { DumpWriter.WriteFailure(request.outputDir, manifest, "Could not write the dump: " + ex.Message); }
+                catch (Exception again) { LoggerInstance.Error("Could not report that to Tyrant either: " + again.Message); }
             }
             finally
             {

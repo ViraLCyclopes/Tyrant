@@ -73,6 +73,24 @@ describe('WorkspaceView', () => {
     expect(screen.getByText(/game was updated/i)).toBeInTheDocument();
   });
 
+  it('says how to update the game data when only that is stale', () => {
+    const outputs = [
+      { name: 'assets/index', createdUtc: '2026-12-18T10:00:00Z', stale: false, optional: false },
+      { name: 'data', createdUtc: '2026-10-07T10:00:00Z', stale: true, optional: false },
+    ];
+    const installed = setup().session;
+    installed.workspace = workspaceStatus({ stale: true, dumper: 'installed', outputs });
+    const view = renderWith(WorkspaceView, installed);
+    expect(screen.getByText(/Only the game data is still from before/)).toHaveTextContent(/Run data dump/);
+    expect(screen.queryByText(/Choose Refresh all to update/)).toBeNull();
+    view.unmount();
+
+    const missing = setup().session;
+    missing.workspace = workspaceStatus({ stale: true, dumper: 'notInstalled', outputs });
+    renderWith(WorkspaceView, missing);
+    expect(screen.getByText(/Only the game data is still from before/)).toHaveTextContent(/Install Tyrant in game/);
+  });
+
   it('separates older optional exports from current workspace data', () => {
     const { session } = setup();
     const createdUtc = '2026-10-01T10:00:00Z';

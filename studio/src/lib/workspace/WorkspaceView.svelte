@@ -2,7 +2,7 @@
   import BlenderCard from '$lib/blender/BlenderCard.svelte';
   import { getTab } from '$lib/shell/tab.svelte';
   import { getSession } from '$lib/stores/session.svelte';
-  import { dumperLabel, formatDate, frameworkLine, outputLabel, summarizeDecompile, summarizeDump, summarizeIndex, summarizeRefresh } from '$lib/format';
+  import { dumperLabel, formatDate, frameworkLine, outputLabel, summarizeDecompile, summarizeDump, summarizeIndex } from '$lib/format';
 
   const session = getSession();
   const tab = getTab();
@@ -86,9 +86,12 @@
   {@const ws = session.workspace}
   {@const optional = ws.outputs.filter(o => o.optional)}
   {@const older = optional.filter(o => o.stale).length}
+  {@const staleData = ws.outputs.filter(o => o.stale && !o.optional)}
   <section class="card" aria-labelledby="outputs-heading">
     <h2 id="outputs-heading">Workspace data</h2>
-    {#if ws.stale}
+    {#if ws.stale && staleData.length === 1 && staleData[0].name === 'data'}
+      <p class="warn">The game was updated. Only the game data is still from before, because it is read from the running game: choose {ws.dumper === 'installed' ? '' : 'Install Tyrant in game and then '}Run data dump below, and leave the game open until it closes by itself.</p>
+    {:else if ws.stale}
       <p class="warn">The game was updated. Choose Refresh all to update the stale workspace data below.</p>
     {/if}
     <table class="grid outputs">
@@ -106,7 +109,7 @@
       </tbody>
     </table>
     <div class="row">
-      <button class="primary" onclick={() => report(session.refreshAll(tab), summarizeRefresh)} disabled={session.busy}>Refresh all</button>
+      <button class="primary" onclick={() => session.refreshAll(tab)} disabled={session.busy}>Refresh all</button>
       <button onclick={() => report(session.runJob('decompile.run', {}, 'Decompile', tab), summarizeDecompile)} disabled={session.busy}>Decompile code</button>
       <button onclick={() => report(session.runJob('assets.index', undefined, 'Asset index', tab), summarizeIndex)} disabled={session.busy}>Index assets</button>
     </div>

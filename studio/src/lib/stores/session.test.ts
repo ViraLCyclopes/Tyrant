@@ -360,6 +360,27 @@ describe('Session', () => {
     expect(rpc.callsTo('workspace.refreshAll')).toHaveLength(0);
   });
 
+  it.each(['button', 'fix'])('Refresh all reports a failed step as an error (%s)', async (from) => {
+    const { rpc, session } = setup();
+    rpc.on('workspace.refreshAll', () => ({
+      steps: [
+        { name: 'Asset index', status: 'ok', message: '9 assets indexed.' },
+        { name: 'Data dump', status: 'failed', message: 'The game closed before the data dump was written.' },
+      ],
+    }));
+    rpc.on('workspace.status', () => workspaceStatus());
+    session.workspace = workspaceStatus();
+    const tab = testTab(session);
+
+    if (from === 'fix') await session.applyFix('REFRESH_WORKSPACE', tab);
+    else await session.refreshAll(tab);
+
+    const last = session.log.records[session.log.records.length - 1];
+    expect(last.level).toBe('error');
+    expect(last.message).toBe('Data dump failed: The game closed before the data dump was written.');
+    expect(session.log.records.some((r) => r.level === 'info' && r.message === 'Asset index: done')).toBe(true);
+  });
+
   it('says when previews cannot be allowed', async () => {
     const { rpc, platform, session } = setup();
     platform.previewsError = new Error('scope refused');

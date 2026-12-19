@@ -9,8 +9,8 @@ public sealed class DumpRunCommand : Command<DumpRunCommand.Settings>
     public sealed class Settings : WorkspaceSettings
     {
         [CommandOption("--timeout <SECONDS>")]
-        [Description("How long to wait for the game to start and dump (default 300).")]
-        public int TimeoutSeconds { get; set; } = 300;
+        [Description("How long to wait for the game to start and dump (default 900).")]
+        public int TimeoutSeconds { get; set; } = 900;
     }
 
     public override int Execute(CommandContext context, Settings settings)

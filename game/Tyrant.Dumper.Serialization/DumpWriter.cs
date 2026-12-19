@@ -111,6 +111,16 @@ namespace Tyrant.Dumper.Serialization
             File.WriteAllText(Path.Combine(outputDir, ManifestFile), manifest.ToJson(), Utf8);
         }
 
+        /// <summary>Only a manifest without objects, so Tyrant hears why there is no dump instead of waiting for one.</summary>
+        public static void WriteFailure(string outputDir, DumpManifest manifest, string error)
+        {
+            Directory.CreateDirectory(outputDir);
+            manifest.Counts.Clear();
+            manifest.Languages.Clear();
+            manifest.Errors.Insert(0, error);
+            File.WriteAllText(Path.Combine(outputDir, ManifestFile), manifest.ToJson(), Utf8);
+        }
+
         /// <summary>Writes one file; a failure is recorded in the manifest instead of losing the whole dump.</summary>
         private static bool TryWrite(string path, string content, DumpManifest manifest, string what)
         {

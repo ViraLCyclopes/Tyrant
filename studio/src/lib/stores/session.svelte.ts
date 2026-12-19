@@ -4,6 +4,7 @@ import type { DumpRunResult, InstallInfo, ModLooksChangeDto, ModRow, RefreshAllR
 import { keepGameLooks } from '$lib/mods/modActions';
 import type { Platform } from '$lib/platform';
 import type { KeyValueStore } from '$lib/storage';
+import { summarizeRefresh } from '$lib/format';
 import { toLevel } from '$lib/shell/log';
 import { LogStore } from '$lib/shell/logStore.svelte';
 import type { Tab } from '$lib/shell/tab.svelte';
@@ -15,7 +16,7 @@ const RECENT_WORKSPACES = 'tyrant.recentWorkspaces';
 const MAX_RECENT = 5;
 
 export const START_GAME_WARNING =
-  'This starts Prehistoric Kingdom through Steam, reads its game data at the main menu and closes it again (about a minute). Continue?';
+  'This starts Prehistoric Kingdom through Steam, reads its game data at the main menu and closes it again (about a minute; longer the first time after a game update). Leave the game alone until it closes. Continue?';
 
 /** One mod in the Bring in looks dialog: the folders the in-game editor changed, or (gameOnly) a mod only in the game with looks made there. */
 export interface LooksPromptMod {
@@ -284,12 +285,18 @@ export class Session {
 
   async refreshAll(tab?: Tab): Promise<RefreshAllResult | null> {
     if (this.workspace?.dumper === 'installed' && !(await this.platform.confirm(START_GAME_WARNING, 'Refresh all'))) return null;
-    return this.runJob('workspace.refreshAll', undefined, 'Refresh all', tab);
+    const result = await this.runJob('workspace.refreshAll', undefined, 'Refresh all', tab);
+    if (!result) return null;
+    const rest = result.steps.filter((s) => s.status !== 'failed');
+    if (rest.length) this.tell(summarizeRefresh({ steps: rest }), tab);
+    // Last, so the status line shows them: a step that failed leaves its data stale.
+    for (const s of result.steps) if (s.status === 'failed') this.report(new RpcError(`${s.name} failed: ${s.message}`, 'REFRESH_FAILED'), tab);
+    return result;
   }
 
   async runDump(tab?: Tab): Promise<DumpRunResult | null> {
     if (!(await this.platform.confirm(START_GAME_WARNING, 'Run data dump'))) return null;
-    return this.runJob('dump.run', { timeoutSeconds: 300 }, 'Data dump', tab);
+    return this.runJob('dump.run', { timeoutSeconds: 900 }, 'Data dump', tab);
   }
 
   /** Shows the Bring in looks dialog; resolves with what to keep, or null when cancelled. */
