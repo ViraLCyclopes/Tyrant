@@ -615,3 +615,5 @@ Needs the game. Steps marked **(game)** start the game.
      **Update Tyrant in game** brings MelonLoader back (mods stay).
 197. **(game, ask first)** Without MelonLoader (`version.dll` moved out), **Run data dump** does not start the game and offers
      **Install dumper**, which brings MelonLoader back.
+198. **(game, ask first)** A skin with its own fur mask on a species whose adults have no fur (Acrocanthosaurus) shows that fur, with
+     Grow fur off; with Grow fur on, the fur still follows the mask instead of covering the whole body.

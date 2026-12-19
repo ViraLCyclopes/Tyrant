@@ -78,4 +78,17 @@ public class FurMaskContentTests
     [InlineData("T_rex_fur", false)]
     public void Only_skin_fur_slots_are_checked(string textureName, bool fur) =>
         Assert.Equal(fur, FurMaskContent.IsSkinFurSlot(textureName));
+
+    [Theory]
+    [InlineData("mod/skin:fur", "mod/skin", null, true)]
+    [InlineData("mod/skin:infantFur", "mod/skin", null, true)]
+    [InlineData("mod/base:fur", "mod/skin", "mod/base", true)] // a starting skin's, worn under the skin's own
+    [InlineData("mod/other:fur", "mod/skin", "mod/base", false)] // left by another skin on the same Nursery animal
+    [InlineData("mod/skin:adult", "mod/skin", null, false)]
+    [InlineData("UnityBlack", "mod/skin", null, false)]
+    [InlineData("mod/skin:fur", null, null, false)]
+    public void A_worn_skin_s_own_fur_mask_is_told_by_its_name(string texture, string? skin, string? inherited, bool own)
+    {
+        Assert.Equal(own, FurMaskContent.IsFurOf(texture, skin, inherited));
+    }
 }
