@@ -21,6 +21,8 @@ public class DumpRunnerTests
         var install = new GameInstall(game.Root, null);
         Directory.CreateDirectory(ModLoaderInstaller.RecordDir(install));
         File.WriteAllText(Path.Combine(ModLoaderInstaller.RecordDir(install), "install.json"), """{"installedLoader":true,"files":[],"createdDirs":[]}""");
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader"));
         return install;
     }
 
@@ -304,7 +306,7 @@ public class DumpRunnerTests
     private static TyrantException Fails(GameInstall install, IGameLauncher launcher, TimeSpan timeout, TimeSpan? start = null) =>
         Assert.Throws<TyrantException>(() => new DumpRunner(launcher)
             {
-                PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.FromMilliseconds(50), StartTimeout = start ?? TimeSpan.FromMinutes(5),
+                PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.FromMilliseconds(50), LoaderTimeout = TimeSpan.FromMilliseconds(300), StartTimeout = start ?? TimeSpan.FromMinutes(5),
             }
             .Run(install, Workspace.Create(TempDir(), install), timeout, null, CancellationToken.None));
 
@@ -408,5 +410,35 @@ public class DumpRunnerTests
 
         Assert.Equal(TyrantErrorCode.DumpFailed, ex.Code);
         Assert.Contains("Disk full", ex.Message);
+    }
+
+    [Fact]
+    public void A_game_that_runs_without_melonloader_is_not_waited_for()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var ex = Fails(install, new ClosingGame(int.MaxValue), TimeSpan.FromSeconds(60)); // the game stays open at its menu
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20));
+        Assert.Equal(TyrantErrorCode.DumpFailed, ex.Code);
+        Assert.Contains("MelonLoader did not start", ex.Message);
+    }
+
+    [Fact]
+    public void Without_melonloader_the_game_is_not_started_at_all()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        File.Delete(Path.Combine(game.Root, "version.dll"));
+        var launcher = new CapturingLauncher();
+
+        var ex = Fails(install, launcher, TimeSpan.FromSeconds(1));
+
+        Assert.Equal(TyrantErrorCode.DumperNotInstalled, ex.Code);
+        Assert.Equal(FixAction.InstallDumper, ex.Fix);
+        Assert.Contains("MelonLoader", ex.Message);
+        Assert.Null(launcher.Request);
     }
 }

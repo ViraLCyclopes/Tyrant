@@ -59,6 +59,9 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
     /// <summary>How long the game may take to appear (Steam may be asking the user something).</summary>
     public TimeSpan StartTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long the running game may take to load MelonLoader, which normally starts its log within seconds.</summary>
+    public TimeSpan LoaderTimeout { get; init; } = TimeSpan.FromMinutes(1);
+
     /// <summary>How long the game must be gone before its dump is given up on.</summary>
     public TimeSpan ExitGrace { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -70,6 +73,10 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
     {
         if (ModLoaderInstaller.GetState(install) != InstallState.Installed)
             throw new TyrantException(TyrantErrorCode.DumperNotInstalled, "The dumper mod is not installed in the game folder. Install it first (Workspace → Install Tyrant in game, or 'tyrant dump install').",
+                FixAction.InstallDumper);
+
+        if (ModLoaderInstaller.NeedsLoader(install))
+            throw new TyrantException(TyrantErrorCode.DumperNotInstalled, "MelonLoader is missing from the game folder, so the game would start without Tyrant's data dumper. Install Tyrant in the game again (it brings MelonLoader; your mods stay), then run the data dump.",
                 FixAction.InstallDumper);
 
         if (launcher.IsRunning(install))
@@ -104,17 +111,22 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
             var manifestPath = Path.Combine(tmp, "manifest.json");
             var stopwatch = Stopwatch.StartNew();
             DumpManifestFile? manifest;
-            var seen = false; // the game has been running since the launch
+            TimeSpan? seen = null; // when the game was first running since the launch
             TimeSpan? goneSince = null;
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
                 var running = launcher.IsRunning(install); // before the manifest: a game that closes writes it first
-                seen |= running;
+                if (running) seen ??= stopwatch.Elapsed;
                 manifest = DumpManifestFile.TryRead(manifestPath);
                 if (manifest is not null && manifest.RequestId == requestId) break;
-                if (running) goneSince = null;
-                else if (seen)
+                if (running)
+                {
+                    goneSince = null;
+                    if (stopwatch.Elapsed - seen > LoaderTimeout && !LogIsFrom(install, launchedUtc))
+                        throw new TyrantException(TyrantErrorCode.DumpFailed, "The game is running, but no data dump will come: " + WhatTheLogSays(install, launchedUtc) + " You can close the game.");
+                }
+                else if (seen is not null)
                 {
                     goneSince ??= stopwatch.Elapsed;
                     if (stopwatch.Elapsed - goneSince >= ExitGrace)
@@ -192,7 +204,7 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
     private static string WhatTheLogSays(GameInstall install, DateTime launchedUtc)
     {
         if (!LogIsFrom(install, launchedUtc))
-            return "MelonLoader did not start with the game: a game update, Steam's file check or an antivirus may have removed it. Use Workspace → Update Tyrant in game if it is offered, else Uninstall from game and Install Tyrant in game, then run the data dump again.";
+            return "MelonLoader did not start with the game: a game update, Steam's file check or an antivirus may have removed it, or the workspace points to another copy of the game than Steam starts. Use Workspace → Update Tyrant in game if it is offered, else Uninstall from game and Install Tyrant in game, then run the data dump again.";
         var lines = LogLines(install);
         var cause = lines.LastOrDefault(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase)) ?? lines.LastOrDefault(l => l.Contains("[Tyrant_Dumper]", StringComparison.Ordinal));
         return (cause is null ? "The data dumper did not start." : $"The game's log says: {cause.Trim()}")
