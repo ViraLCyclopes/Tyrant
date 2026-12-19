@@ -56,6 +56,7 @@ namespace Tyrant.Framework
             if (_dumping) return;
             SpeciesModule.Tick();
             SkinsModule.Tick(); // adds skins once the animal database exists, before a park loads
+            LightingModule.Tick(); // then lighting profiles, once species and skins exist
             MaterialTextureModule.Tick();
             SoundsModule.Tick();
             LookEditorModule.Tick(); // the in-game look editor: its button, window and the park's per-animal looks
@@ -110,6 +111,7 @@ namespace Tyrant.Framework
             SizesModule.Start(plan.Mods, HarmonyInstance); // species sizes and size ranges (size limits follow them); nothing is patched without them
             MaterialsModule.Start(plan.Mods);
             MaterialsModule.Patch(HarmonyInstance); // always: the in-game editor works on animals no mod covers
+            LightingModule.Start(MaterialsModule.Mods); // MaterialsModule.Mods includes Vanilla Looks
             LookEditorModule.Patch(HarmonyInstance); // the placement hook for looks bound to an incubating animal
             LookEditorModule.Start();
             SoundsModule.Start(plan.Mods, HarmonyInstance);

@@ -145,7 +145,11 @@ namespace Tyrant.Framework
             Build();
             _sweepDue = true;
             foreach (var animal in LoadedAnimals()) Reapply(animal, keywords: true);
+            LightingModule.Reload(_mods); // the folders hold the lighting too
         }
+
+        /// <summary>Every animal in the park and the vivarium (see <see cref="LoadedAnimals"/>).</summary>
+        internal static List<object> LoadedAnimalsList() => LoadedAnimals();
 
         /// <summary>The editor's unsaved block for one scope, key and material (null clears); file paths are full, or relative to UserData/Tyrant.</summary>
         public static void SetLive(LookScope scope, string key, string materialName, MaterialOverride? draft)

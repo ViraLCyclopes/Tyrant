@@ -61,6 +61,9 @@ namespace Tyrant.Framework
         /// </summary>
         public static bool HasSkins => _mods.Count > 0 || _numbers.HasAny;
 
+        /// <summary>True once added skins are set up, or when there are none to add (lighting waits for this).</summary>
+        public static bool Done => _done || !HasSkins;
+
         public static void Prepare(IEnumerable<LoadedMod> mods)
         {
             _mods = mods.Where(m => m.Manifest.Skins.Count > 0).ToList();
