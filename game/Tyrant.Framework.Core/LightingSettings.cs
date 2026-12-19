@@ -29,6 +29,25 @@ namespace Tyrant.Framework.Core
         public const string ColourInfo = "The colour of the light that shows through.";
 
         public static LightingField? Find(string key) => Numbers.FirstOrDefault(f => f.Key == key);
+
+        /// <summary>A game profile's plain name: "AnimalLighting_ShortPelt" → "Short pelt".</summary>
+        public static string PlainName(string asset)
+        {
+            var name = asset.StartsWith("AnimalLighting_", StringComparison.Ordinal) ? asset.Substring("AnimalLighting_".Length) : asset;
+            var words = new List<string>();
+            var current = "";
+            foreach (var c in name)
+            {
+                if (char.IsUpper(c) && current.Length > 0)
+                {
+                    words.Add(current);
+                    current = "";
+                }
+                current += c;
+            }
+            if (current.Length > 0) words.Add(current);
+            return string.Join(" ", words.Select((w, i) => i == 0 ? w : w.ToLowerInvariant()));
+        }
     }
 
     /// <summary>A complete set of lighting values, as a profile holds them.</summary>

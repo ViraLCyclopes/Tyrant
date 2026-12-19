@@ -128,18 +128,18 @@ public sealed partial class ModProject
     }
 
     /// <summary>The owner as the manifest already spells it (species and vanilla skins match in any case), so its folder stays the same.</summary>
-    private MaterialOwner Canonical(MaterialOwner owner)
+    internal MaterialOwner Canonical(MaterialOwner owner)
     {
         switch (owner.Kind)
         {
             case MaterialOwnerKind.Skin:
                 return owner with { SkinId = Skin(owner.SkinId ?? "").Id };
             case MaterialOwnerKind.Species:
-                var species = Manifest.SpeciesMaterials.Keys.FirstOrDefault(k => string.Equals(k, owner.Species, StringComparison.OrdinalIgnoreCase));
+                var species = Manifest.SpeciesMaterials.Keys.Concat(Manifest.SpeciesLighting.Keys).FirstOrDefault(k => string.Equals(k, owner.Species, StringComparison.OrdinalIgnoreCase));
                 return owner with { Species = species ?? owner.Species };
             default:
                 var key = VanillaSkinKey(owner.Species, owner.SkinName);
-                key = Manifest.VanillaSkinMaterials.Keys.FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) ?? key;
+                key = Manifest.VanillaSkinMaterials.Keys.Concat(Manifest.VanillaSkinLighting.Keys).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)) ?? key;
                 var slash = key.IndexOf('/');
                 return owner with { Species = key[..slash], SkinName = key[(slash + 1)..] };
         }
