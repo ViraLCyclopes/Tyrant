@@ -9,7 +9,7 @@
   import { onMount, untrack } from 'svelte';
   import { getSession } from '$lib/stores/session.svelte';
   import { getTab } from '$lib/shell/tab.svelte';
-  import type { ModAnimalDatabase, ModSpeciesBehaviourDto, ModSpeciesTemplateDto, SpeciesRemoval, SpeciesSkinsRow, TemplatePictureKind } from '$lib/rpc/types.gen';
+  import type { ModAnimalDto, ModAnimalDatabase, ModSpeciesBehaviourDto, ModSpeciesTemplateDto, SpeciesRemoval, SpeciesSkinsRow, TemplatePictureKind } from '$lib/rpc/types.gen';
   import OpenInBlender from '$lib/blender/OpenInBlender.svelte';
   import RecordTree from './RecordTree.svelte';
   import SizeCard from './SizeCard.svelte';
@@ -28,7 +28,7 @@
   } = $props();
   const session = getSession();
   const tab = getTab();
-  let database = $state<ModAnimalDatabase | null>(null);
+  let database = $state.raw<ModAnimalDatabase | null>(null);
   let templates = $state<SpeciesSkinsRow[]>([]);
   let selected = $state('');
   let speciesId = $state('');
@@ -46,10 +46,9 @@
   let textLanguage = $state('en-US');
   /** Each language's Paleopedia texts as edited (language code → field → text); an empty translation uses the English text in game. */
   let texts = $state<Record<string, Record<string, string>>>({});
-  /** The texts as last loaded and whose they are: a reload keeps what was typed since, unless it is another species or this page saved. */
-  let loadedTexts: Record<string, Record<string, string>> = {};
-  let textsOf = '';
-  let savedTexts = false;
+  let previous: ModAnimalDto | undefined;
+  let saving = false;
+  let lastRevision: string | undefined;
   /** The Behaviour card's choice (the profile it starts from and its rules): the stored one, or null for the template's, until changed there. */
   let behaviour = $state<ModSpeciesBehaviourDto | null>(null);
   /** Counts the reloads below: the identity cards start again from the reloaded values each time. */
@@ -69,10 +68,12 @@
   });
 
   $effect(() => {
-    if (doc.detail?.revision) void reload();
+    const revision = doc.detail?.revision;
+    if (!saving && revision && revision !== lastRevision) void reload();
   });
 
   async function reload() {
+    lastRevision = doc.detail?.revision;
     const current = ++generation;
     const result = await tab.safely(() => session.rpc.call('mods.animalDatabase', { id: doc.id }));
     if (current !== generation) return;
@@ -83,31 +84,75 @@
     if (selected && !result.animals.some((a) => a.id === selected)) selected = '';
   }
 
-  // Reloads after saves, undo, redo, or changes made outside this tab.
+  // A sibling card can save independently. Only carry local differences across a refresh
+  // of the same animal. Untouched values still follow undo and external database edits.
+  function merge<T>(old: Record<string, T>, local: Record<string, T>, incoming: Record<string, T>) {
+    const result = { ...incoming };
+    for (const key of new Set([...Object.keys(old), ...Object.keys(local)])) {
+      if (local[key] === old[key]) continue;
+      if (key in local) result[key] = local[key];
+      else delete result[key];
+    }
+    return result;
+  }
+
+  const changedFields = $derived.by(() => {
+    const changes: Record<string, string> = {};
+    for (const f of animal?.dataFields ?? [])
+      if (f.editable && dataValues[f.path] !== f.value) changes[f.path] = dataValues[f.path];
+    return changes;
+  });
+  const different = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  const dirty = $derived(!!database && (
+    speciesId !== (animal?.id ?? '') || name !== (animal?.name ?? '') || genus !== (animal?.genus ?? '')
+    || epithet !== (animal?.epithet ?? '') || (cost ?? null) !== (animal?.cost ?? null)
+    || different(values, animal?.stats ?? {}) || different(localization, animal?.localization ?? {})
+    || different(behaviour, animal?.behaviour ?? null) || !!changedTexts() || Object.keys(changedFields).length > 0
+    || (creating && different(choice, freshChoice(template)))
+  ));
+
+  export function canLeave(): boolean | Promise<boolean> {
+    if (busy) return false;
+    return !dirty || session.platform.confirm('Discard unsaved species changes?', 'Discard changes');
+  }
+  onMount(() => {
+    tab.canClose = canLeave;
+    return () => { if (tab.canClose === canLeave) tab.canClose = undefined; };
+  });
+
+  function selectAnimal(id: string) {
+    if (selected === id) return;
+    const allowed = canLeave();
+    if (allowed === true) selected = id;
+    else if (allowed) void allowed.then(ok => { if (ok) selected = id; });
+  }
+
   $effect(() => {
     const source = animal;
-    speciesId = source?.id ?? '';
-    name = source?.name ?? '';
-    genus = source?.genus ?? '';
-    epithet = source?.epithet ?? '';
-    cost = source?.cost ?? undefined;
-    values = { ...(source?.stats ?? {}) };
-    dataValues = Object.fromEntries((source?.dataFields ?? []).filter(f => f.editable).map(f => [f.path, f.value]));
-    localization = { ...(source?.localization ?? {}) };
-    behaviour = source?.behaviour ?? null;
-    const server = source?.texts ?? {};
+    // Saving can return the same record instance. Reconcile it even then.
+    if (source) void database;
     untrack(() => {
-      const fresh = !source || source.id !== textsOf || savedTexts;
-      texts = Object.fromEntries(Object.entries(server).map(([code, slots]) => [code, Object.fromEntries(Object.entries(slots).map(([slot, text]) => {
-        const typed = texts[code]?.[slot];
-        return [slot, !fresh && typed !== undefined && typed !== (loadedTexts[code]?.[slot] ?? '') ? typed : text];
-      }))]));
-      loadedTexts = server;
-      textsOf = source?.id ?? '';
-      savedTexts = false;
+      const old = source && previous?.id === source.id ? previous : undefined;
+      previous = source;
+      speciesId = source?.id ?? '';
+      if (!old || name === old.name) name = source?.name ?? '';
+      if (!old || genus === old.genus) genus = source?.genus ?? '';
+      if (!old || epithet === old.epithet) epithet = source?.epithet ?? '';
+      if (!old || (cost ?? null) === old.cost) cost = source?.cost ?? undefined;
+      values = old ? merge(old.stats, values, source!.stats) : { ...source?.stats };
+      localization = old ? merge(old.localization, localization, source!.localization) : { ...source?.localization };
+      if (!old || !different(behaviour, old.behaviour ?? null)) behaviour = source?.behaviour ?? null;
+      const incoming = Object.fromEntries((source?.dataFields ?? []).filter(f => f.editable).map(f => [f.path, f.value]));
+      if (old) for (const f of old.dataFields) {
+        if (f.editable && f.path in incoming && dataValues[f.path] !== f.value) incoming[f.path] = dataValues[f.path];
+      }
+      dataValues = incoming;
+      const server = source?.texts ?? {};
+      texts = Object.fromEntries([...new Set([...Object.keys(server), ...Object.keys(old ? texts : {})])].map(code =>
+        [code, old ? merge(old.texts?.[code] ?? {}, texts[code] ?? {}, server[code] ?? {}) : { ...server[code] }]));
       loads++;
+      if (source) template = source.base;
     });
-    if (source) template = source.base;
   });
 
   // A different template has different skins, so the starting skin goes back to copying its first.
@@ -203,19 +248,23 @@
     const sent = creating ? null : sending;
     if (sent && ownBehaviour(sent) && ruleRowsEdited()
       && !(await session.platform.confirm("Saving this behaviour drops your edits to the profile's rules in the full animal record. Save anyway?", 'Save species'))) return;
-    busy = true;
+    busy = saving = true;
+    ++generation;
     try {
       const stats = Object.fromEntries(Object.entries(values).filter((entry): entry is [string, number] => entry[1] !== undefined));
-      const fields = { speciesId, name, genus, epithet, cost: cost ?? null, stats, dataFields: dataValues, localization };
+      const fields = { speciesId, name, genus, epithet, cost: cost ?? null, stats, dataFields: changedFields, localization };
       const added = creating;
       const start = { startingSkin: startingSkinOf(choice, template), ...startParams(choice) };
       if (await doc.edit(added ? 'mods.addSpecies' : 'mods.setSpecies', added ? { ...fields, template, ...start } : { ...fields, texts: changedTexts(), behaviour: sent, ...(updateDatabase ? { updateDatabase: true } : {}) }, { undoable: false })) {
-        savedTexts = true;
+        previous = undefined;
         selected = speciesId;
         await reload();
         tab.info(added ? `Added species '${name}'.` : `Saved '${name}' and its stats.`);
       }
-    } finally { busy = false; }
+    } finally {
+      busy = saving = false;
+      if (doc.detail?.revision !== lastRevision) void reload();
+    }
   }
   async function makeStartingSkin() {
     if (!making || !animal) return;
@@ -281,12 +330,17 @@
   {:else if database}
     <div class="toolbar">
       <label>Animal
-        <select bind:value={selected} disabled={busy}>
+        <select value={selected} disabled={busy} onchange={(e) => {
+          const id = e.currentTarget.value;
+          e.currentTarget.value = selected;
+          selectAnimal(id);
+        }}>
           <option value="">New species…</option>
           {#each database.animals as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
         </select>
       </label>
-      <button onclick={() => (selected = '')} disabled={busy}>Add species</button>
+      <button onclick={() => selectAnimal('')} disabled={busy}>Add species</button>
+      <span role="status">{busy ? 'Saving...' : dirty ? 'Unsaved changes' : creating ? 'New species' : 'Saved'}</span>
     </div>
     <form onsubmit={(event) => { event.preventDefault(); void save(); }}>
       <fieldset disabled={busy}>

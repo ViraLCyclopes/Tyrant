@@ -211,6 +211,20 @@ describe('ShellState', () => {
     expect(s.panel(a).open).toBe(false);
   });
 
+  it('waits for permission before closing a tab with a draft', async () => {
+    const { s } = shell();
+    const id = s.openTool('assets')!;
+    const tab = s.tab(id);
+    tab.canClose = async () => false;
+    s.close(id);
+    await Promise.resolve();
+    expect(s.tabs.some(t => t.id === id)).toBe(true);
+    tab.canClose = async () => true;
+    s.close(id);
+    await Promise.resolve();
+    expect(s.tabs.some(t => t.id === id)).toBe(false);
+  });
+
   it('an error from a tab that was closed reaches the session', () => {
     const errors: string[] = [];
     const { s } = shell(memoryStore(), (e) => errors.push(e.message));

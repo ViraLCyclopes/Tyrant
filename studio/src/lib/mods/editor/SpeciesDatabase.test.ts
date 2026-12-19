@@ -82,6 +82,44 @@ const record = () => screen.getByRole('textbox', { name: /Search fields/ });
 const dropEdits = "Saving this behaviour drops your edits to the profile's rules in the full animal record. Save anyway?";
 
 describe('Species database', () => {
+  it('keeps drafts on a size save, refreshes untouched fields and reloads once on save', async () => {
+    const { doc, rpc } = await setup();
+    rpc.on('mods.animalDatabase', () => structuredClone({ animals: [{ ...animal, name: 'Updated' }], fields }));
+    rpc.on('mods.setSizes', () => modDetail({ revision: 'size' }));
+    rpc.on('mods.setSpecies', () => modDetail({ revision: 'saved' }));
+    const mass = () => screen.getByRole('spinbutton', { name: /Adult mass/ });
+    await fireEvent.input(mass(), { target: { value: '5500' } });
+    await doc.edit('mods.setSizes', { target: animal.key, adult: 1.2 });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Display name' })).toHaveValue('Updated'));
+    expect(mass()).toHaveValue(5500);
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    const before = rpc.callsTo('mods.animalDatabase').length;
+    await fireEvent.click(screen.getByRole('button', { name: 'Save species' }));
+    await screen.findByText('Saved');
+    expect(rpc.callsTo('mods.animalDatabase')).toHaveLength(before + 1);
+    expect((rpc.callsTo('mods.setSpecies')[0].params as { dataFields: unknown }).dataFields).toEqual({});
+  });
+
+  it('keeps a new species draft when another change refreshes the mod', async () => {
+    const { rpc, doc } = await setup();
+    rpc.on('mods.setSizes', () => modDetail({ revision: 'other' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add species' }));
+    const id = screen.getByRole('textbox', { name: 'Species id' });
+    await fireEvent.input(id, { target: { value: 'draft-animal' } });
+    await doc.edit('mods.setSizes', { target: animal.key, adult: 1.2 });
+    await waitFor(() => expect(rpc.callsTo('mods.animalDatabase')).toHaveLength(2));
+    expect(screen.getByRole('textbox', { name: 'Species id' })).toHaveValue('draft-animal');
+  });
+
+  it('allows cancelling a switch away from an unsaved draft', async () => {
+    const { platform } = await setup();
+    platform.confirmAnswer = false;
+    await fireEvent.input(screen.getByRole('spinbutton', { name: /Adult mass/ }), { target: { value: '5500' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add species' }));
+    expect(platform.confirms).toContain('Discard unsaved species changes?');
+    expect(screen.getByRole('spinbutton', { name: /Adult mass/ })).toHaveValue(5500);
+  });
+
   it("a new species shows its template's cost and stats before it is created", async () => {
     const { rpc } = await setup([]);
     await waitFor(() => expect(screen.getByRole('spinbutton', { name: /Adult mass/ })).toHaveAttribute('placeholder', '4010'));

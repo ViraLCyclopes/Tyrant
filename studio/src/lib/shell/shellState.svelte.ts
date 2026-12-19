@@ -112,6 +112,15 @@ export class ShellState implements TabHost {
 
   close(id: string): void {
     const tab = this.tabObjects.get(id);
+    const allowed = tab?.canClose?.() ?? true;
+    if (allowed === true) this.finishClose(id);
+    else if (allowed) void allowed.then(ok => {
+      if (ok && this.tabObjects.get(id) === tab) this.finishClose(id);
+    });
+  }
+
+  private finishClose(id: string): void {
+    const tab = this.tabObjects.get(id);
     if (!this.store.close(id)) return;
     tab?.detach(); // a job it started may still finish: its result then goes to every tab
     this.tabObjects.delete(id);

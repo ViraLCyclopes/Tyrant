@@ -28,6 +28,7 @@ export interface UndoTarget {
 
 /** One open tab, as its tool sees it: its log, its error banner, whether it is showing. */
 export class Tab {
+  canClose?: () => boolean | Promise<boolean>;
   active = $state(false);
   /** An actionable error (one with a fix) raised by this tab's own actions. */
   error = $state<RpcError | null>(null);

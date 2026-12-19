@@ -79,12 +79,16 @@ public sealed partial class ModProject
         }
         else copiedFields = SpeciesDatabase.FillEmptyObjects(old.Fields.Count > 0 ? old.Fields : template?.Fields ?? [], template?.Fields)
             .Select(f => f.Copy()).ToList();
-        foreach (var pair in fields ?? new Dictionary<string, string>())
+        if (fields is { Count: > 0 })
         {
-            var field = copiedFields.FirstOrDefault(f => f.Path == pair.Key && f.Editable)
-                ?? throw new TyrantException(TyrantErrorCode.ModInvalid, "Unknown or read-only animal field: " + pair.Key);
-            field.Value = pair.Value;
-            ValidateEdit(field);
+            var editable = copiedFields.Where(f => f.Editable).ToDictionary(f => f.Path, StringComparer.Ordinal);
+            foreach (var pair in fields)
+            {
+                if (!editable.TryGetValue(pair.Key, out var field))
+                    throw new TyrantException(TyrantErrorCode.ModInvalid, "Unknown or read-only animal field: " + pair.Key);
+                field.Value = pair.Value;
+                ValidateEdit(field);
+            }
         }
         Manifest.Species[index] = new SpeciesEntry
         {

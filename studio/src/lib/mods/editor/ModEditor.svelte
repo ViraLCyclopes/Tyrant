@@ -43,6 +43,13 @@
   /** The form shown instead of a page: + Add on Skins, Models or Sounds. */
   let adding = $state<'skin' | 'model' | 'sound' | 'texture' | 'prefab' | 'size' | 'material' | 'vanillaMaterial' | null>(null);
 
+  let speciesPage = $state<ReturnType<typeof SpeciesDatabase>>();
+  function navigate(action: () => void) {
+    const allowed = speciesPage?.canLeave() ?? true;
+    if (allowed === true) action();
+    else if (allowed) void allowed.then(ok => { if (ok) action(); });
+  }
+
   onMount(() => {
     void load();
   });
@@ -217,10 +224,13 @@
   <p class="warn">This mod could not be opened; the log says why. <button onclick={load}>Try again</button></p>
 {:else if doc.detail}
   <div class="editor">
-    <ModSideList detail={doc.detail} check={doc.check} {selection} onSelect={(s) => { adding = null; selection = s; }}
-      onAddSkin={(group) => { addingGroup = group; addingSpecies = null; adding = 'skin'; }}
-      onArrange={(build) => doc.edit('mods.arrangeSkins', (d) => { const order = build(d.skins); return order ? { order } : null; })} onRemoveSkin={(id) => (removingSkin = id)} onAddModel={() => (adding = 'model')} onAddSound={() => { addingSoundFor = ''; adding = 'sound'; }}
-      onAddReplacement={() => (adding = 'texture')} onAddPrefab={() => (adding = 'prefab')} onAddSize={() => (adding = 'size')} onAddMaterial={() => (adding = 'material')} onAddVanillaMaterial={() => (adding = 'vanillaMaterial')} />
+    <ModSideList detail={doc.detail} check={doc.check} {selection} onSelect={(s) => {
+      if (speciesPage && s.kind === 'speciesDatabase') return;
+      navigate(() => { adding = null; selection = s; });
+    }}
+      onAddSkin={(group) => navigate(() => { addingGroup = group; addingSpecies = null; adding = 'skin'; })}
+      onArrange={(build) => doc.edit('mods.arrangeSkins', (d) => { const order = build(d.skins); return order ? { order } : null; })} onRemoveSkin={(id) => (removingSkin = id)} onAddModel={() => navigate(() => (adding = 'model'))} onAddSound={() => navigate(() => { addingSoundFor = ''; adding = 'sound'; })}
+      onAddReplacement={() => navigate(() => (adding = 'texture'))} onAddPrefab={() => navigate(() => (adding = 'prefab'))} onAddSize={() => navigate(() => (adding = 'size'))} onAddMaterial={() => navigate(() => (adding = 'material'))} onAddVanillaMaterial={() => navigate(() => (adding = 'vanillaMaterial'))} />
     <section class="page">
       {#if adding === 'skin'}
         <AddSkin modId={doc.id} group={addingGroup} speciesId={addingSpecies ?? undefined} onDone={skinAdded} />
@@ -241,9 +251,9 @@
       {:else if selection.kind === 'details'}
         <ModDetailsPage {doc} />
       {:else if selection.kind === 'speciesDatabase'}
-        <SpeciesDatabase {doc} onPrefab={(t) => (selection = { kind: 'prefab', target: t })} onOpenSkin={(id) => (selection = { kind: 'skin', id })}
-          onAddSkin={(k) => { addingGroup = null; addingSpecies = k; adding = 'skin'; }}
-          onAddSound={(k) => { addingSoundFor = k; adding = 'sound'; }} onOpenSound={(s) => (selection = { kind: 'sound', ...s })} />
+        <SpeciesDatabase bind:this={speciesPage} {doc} onPrefab={(t) => navigate(() => (selection = { kind: 'prefab', target: t }))} onOpenSkin={(id) => navigate(() => (selection = { kind: 'skin', id }))}
+          onAddSkin={(k) => navigate(() => { addingGroup = null; addingSpecies = k; adding = 'skin'; })}
+          onAddSound={(k) => navigate(() => { addingSoundFor = k; adding = 'sound'; })} onOpenSound={(s) => navigate(() => (selection = { kind: 'sound', ...s }))} />
       {:else if selectedSkin}
         <SkinPage {doc} skin={selectedSkin} onOpenModel={(target, skin) => (selection = { kind: 'model', target, skin })} />
       {:else if selectedModel}
@@ -270,7 +280,7 @@
       {/if}
       <div class="actions">
         <button class="primary" onclick={install} disabled={session.busy}>{installLabel(installState)}</button>
-        <button onclick={() => { adding = null; selection = { kind: 'check' }; }}>Show Check</button>
+        <button onclick={() => navigate(() => { adding = null; selection = { kind: 'check' }; })}>Show Check</button>
       </div>
     </section>
   </div>

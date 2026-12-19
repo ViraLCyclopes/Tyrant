@@ -48,15 +48,17 @@
   let problem = $state('');
   /** The slider being dragged and its value, shown everywhere until it is let go (and saved). */
   let dragging = $state<{ key: Key; value: number } | null>(null);
+  let pending = $state(0);
   let loads = 0; // the newest request: older replies (another target, or out of order) are dropped
 
   // Follows the target, saves, undo and outside changes.
   $effect(() => {
     void doc.detail?.revision;
     const t = target;
+    if (pending) return;
     const mine = ++loads;
     void tab.quietly(() => session.rpc.call('mods.sizes', { id: doc.id, target: t })).then((r) => {
-      if (mine !== loads) return;
+      if (mine !== loads || pending) return;
       failed = r === null;
       if (!r) return;
       loaded = r;
@@ -84,8 +86,14 @@
   async function save(next: Own) {
     own = next;
     problem = '';
-    const [mine, reads, saved, t] = [++saves, loads, ready, target];
-    const ok = await doc.edit('mods.setSizes', { target: t, ...next });
+    const [mine, reads, saved, t] = [++saves, ++loads, ready, target];
+    pending++;
+    let ok = false;
+    try {
+      ok = await doc.edit('mods.setSizes', { target: t, ...next });
+    } finally {
+      pending--;
+    }
     // Not saved (the edit failed, nothing changed on disk): back to what the mod has, unless a later save or a reload came first.
     if (!ok && mine === saves && reads === loads && saved) own = ownOf(saved);
   }
@@ -170,6 +178,7 @@
 
 <fieldset class="card sizes" aria-label="Size">
   <legend>Size</legend>
+  {#if pending}<span role="status">Saving sizes...</span>{/if}
   {#if !ready}
     <p class="hint">{failed ? 'The size could not be read; the log says why.' : 'Reading the size…'}</p>
   {:else}

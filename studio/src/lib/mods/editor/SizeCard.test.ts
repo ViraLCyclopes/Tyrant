@@ -40,6 +40,26 @@ async function setup(dto: ModSizesDto = sizes(), errors: string[] = [], refuse =
 }
 
 describe('SizeCard', () => {
+  it('ignores a delayed adult read while a newer male size is saving', async () => {
+    const { rpc } = await setup();
+    let reply!: (v: ModSizesDto) => void;
+    rpc.on('mods.sizes', () => new Promise<ModSizesDto>(resolve => { reply = resolve; }));
+    await fireEvent.change(screen.getByRole('spinbutton', { name: /Adult size/ }), { target: { value: '1.4' } });
+    await waitFor(() => expect(reply).toBeDefined());
+    let finish!: () => void;
+    rpc.on('mods.setSizes', () => new Promise(resolve => { finish = () => resolve(modDetail({ revision: 'r3' })); }));
+    const male = screen.getByRole('spinbutton', { name: /^Male size/ });
+    await fireEvent.change(male, { target: { value: '1.8' } });
+    await waitFor(() => expect(finish).toBeDefined());
+    reply(sizes({ adult: 1.4 }));
+    await fireEvent.change(screen.getByRole('spinbutton', { name: /^Female size/ }), { target: { value: '1.2' } });
+    expect(male).toHaveValue(1.8);
+    rpc.on('mods.setSizes', () => modDetail({ revision: 'r4' }));
+    rpc.on('mods.sizes', () => sizes({ adult: 1.4, male: 1.8, female: 1.2 }));
+    finish();
+    await waitFor(() => expect(rpc.callsTo('mods.setSizes')[2]?.params).toMatchObject({ male: 1.8, female: 1.2 }));
+  });
+
   it('shows the game originals where the mod sets nothing', async () => {
     await setup();
     expect(screen.getByRole('spinbutton', { name: 'Adult size ×' })).toHaveValue(1);
