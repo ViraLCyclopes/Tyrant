@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Tyrant.Framework.Core;
@@ -10,8 +11,9 @@ namespace Tyrant.Framework
     /// <summary>
     /// Rig edits in game, in the game's own animal pipeline (PrehistoricKingdom.IK.PKSolverScheduler):
     /// <list type="number">
-    /// <item>Before the game copies the bones into its job tree (prefix on OnBeforeLateUpdate): each edited bone the animator
-    /// wrote this frame gets its offset composed on the animated value.</item>
+    /// <item>Before the game copies the bones into its job tree (prefix on OnBeginLateUpdate, or OnBeforeLateUpdate on games
+    /// before December 2026; <see cref="RigHooks.BeforeCopy"/>): each edited bone the animator wrote this frame gets its offset
+    /// composed on the animated value.</item>
     /// <item>After the growth job, before IK phase B and the write-back (postfix on OnAfterLateUpdate): where the growth job
     /// put a bone's position or scale back in the game's virtual bone tree, the offset is composed on the growth value there,
     /// so the game's IK and the rendered mesh both see it (rig spike round 5).</item>
@@ -66,10 +68,11 @@ namespace Tyrant.Framework
         {
             if (_patched) return;
             var scheduler = AccessTools.TypeByName("PrehistoricKingdom.IK.PKSolverScheduler");
-            var before = scheduler == null ? null : AccessTools.Method(scheduler, "OnBeforeLateUpdate");
+            var hook = scheduler == null ? null : RigHooks.BeforeCopy(AccessTools.GetDeclaredMethods(scheduler).Select(m => m.Name));
+            var before = hook == null ? null : AccessTools.Method(scheduler, hook);
             if (before == null)
             {
-                FrameworkMod.Log.Warning("Rig edits are off: the game's PKSolverScheduler.OnBeforeLateUpdate was not found (game updated?).");
+                FrameworkMod.Log.Warning("Rig edits are off: the game's PKSolverScheduler.OnBeginLateUpdate / OnBeforeLateUpdate was not found (game updated?).");
                 return;
             }
             harmony.Patch(before, prefix: new HarmonyMethod(typeof(RigModule), nameof(AfterAnimation)));
