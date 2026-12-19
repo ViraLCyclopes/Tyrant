@@ -146,6 +146,9 @@ namespace Tyrant.Framework.Core
         /// <summary>The skin's material changes (material name → changes), read from materials/skins/&lt;id&gt;/materials.json; null for none.</summary>
         public Dictionary<string, MaterialOverride>? Materials { get; set; }
 
+        /// <summary>The skin's lighting (translucency, fur sheen), read from materials/skins/&lt;id&gt;/materials.json "lighting"; null for none.</summary>
+        public LightingSettings? Lighting { get; set; }
+
         /// <summary>The skin's own model (a .glb in the mod), overriding the species' model.</summary>
         public string? Model { get; set; }
 
@@ -237,6 +240,12 @@ namespace Tyrant.Framework.Core
         /// <summary>"&lt;species&gt;/&lt;skinName&gt;" of a game skin → material name → changes, from materials/vanilla-skins/*/materials.json.</summary>
         public Dictionary<string, Dictionary<string, MaterialOverride>> VanillaSkinMaterials { get; } =
             new Dictionary<string, Dictionary<string, MaterialOverride>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Species id → lighting, from materials/species/*/materials.json "lighting"; never in mod.json.</summary>
+        public Dictionary<string, LightingSettings> SpeciesLighting { get; } = new Dictionary<string, LightingSettings>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>"&lt;species&gt;/&lt;skinName&gt;" of a game skin → lighting, from materials/vanilla-skins/*/materials.json "lighting".</summary>
+        public Dictionary<string, LightingSettings> VanillaSkinLighting { get; } = new Dictionary<string, LightingSettings>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>mod.json "skinOrder": species key (tyrant.&lt;mod&gt;.&lt;species&gt;) → this mod's skin ids in Nursery skin picker order; see <see cref="SkinPickerOrder"/>.</summary>
         public Dictionary<string, List<string>> SkinOrders { get; } = new Dictionary<string, List<string>>(StringComparer.Ordinal);
