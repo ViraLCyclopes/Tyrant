@@ -40,7 +40,8 @@ public sealed class ModChecker(Func<AssetRecord, (int Width, int Height)?> sizeO
     public ModCheckResult Check(ModProject mod, AssetIndex? index, IReadOnlyList<SpeciesSkins>? species = null, SoundCatalog? sounds = null,
         Func<string, Rigging.RigInfo?>? rigInfo = null, Func<string, SpeciesTemplateStats?>? templateStats = null,
         Func<string, IReadOnlyList<PrefabFieldInfo>?>? prefabFields = null, OtherMods? others = null,
-        Func<AssetIndex, AssetRecord, AnimalMaterial?>? animalMaterialOf = null, SizeFacts? sizeFacts = null, bool dumpMayIncludeMods = false)
+        Func<AssetIndex, AssetRecord, AnimalMaterial?>? animalMaterialOf = null, SizeFacts? sizeFacts = null, bool dumpMayIncludeMods = false,
+        LightingCatalogData? lighting = null)
     {
         var errors = new List<string>();
         var warnings = new List<string>();
@@ -188,7 +189,19 @@ public sealed class ModChecker(Func<AssetRecord, (int Width, int Height)?> sizeO
         PrefabProblems(mod, species, prefabFields, errors, warnings);
         SizeProblems(mod, species, sizeFacts, errors, warnings);
         var missing = index is null || pixelsOf is null ? [] : MissingCutouts(mod, index, species, warnings);
+        if (lighting is { HasLighting: true }) LightingWarnings(mod, lighting, warnings);
         return new ModCheckResult(errors, warnings) { MissingCutouts = missing };
+    }
+
+    /// <summary>Lighting that starts from a preset the game data does not have, and a mod that needs more than the game's 15 slots.</summary>
+    private static void LightingWarnings(ModProject mod, LightingCatalogData lighting, List<string> warnings)
+    {
+        foreach (var (owner, block, _) in ModProject.ResolveLighting(lighting, mod.Manifest))
+            if (block.From?.Profile is string name && lighting.Presets.All(p => p.Asset != name))
+                warnings.Add($"{owner}: lighting starts from \"{name}\", which the game data does not have.");
+        var use = ModProject.SlotUse(lighting, mod.Manifest, []);
+        if (use.Game + use.ThisMod > LightingSlots.Usable)
+            warnings.Add($"Lighting: this mod needs {use.ThisMod} slot(s); with the game's {use.Game} that is more than the {LightingSlots.Usable} the game has.");
     }
 
     public const long LargeSoundBytes = 20L * 1024 * 1024;

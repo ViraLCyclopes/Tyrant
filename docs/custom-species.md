@@ -315,6 +315,12 @@ The Breeding & lifecycle part of the game's Social tab.
   - gestation of 0 or less
   - Father only with Polygynous mating, where no parent looks after the babies
 
+### Lighting
+
+A new species starts with its template's lighting profile (translucency and fur sheen). To change it, open the species'
+**Species materials** page: its **Lighting** card picks a game preset, another species, none, or your own values. See
+[mod format, Lighting](mod-format.md#lighting-translucency-and-fur-sheen).
+
 ## Localization
 
 PK uses Unity localization assets backed by CSV sheets. Tyrant stores only keys in

@@ -59,29 +59,47 @@ namespace Tyrant.Framework.Core
             loaded.Clear();
             manifest.SpeciesMaterials.Clear();
             manifest.VanillaSkinMaterials.Clear();
-            foreach (var skin in manifest.Skins) skin.Materials = null;
+            manifest.SpeciesLighting.Clear();
+            manifest.VanillaSkinLighting.Clear();
+            foreach (var skin in manifest.Skins)
+            {
+                skin.Materials = null;
+                skin.Lighting = null;
+            }
 
             foreach (var folder in Folders(modDir, SkinsFolder))
             {
                 var skin = manifest.Skins.FirstOrDefault(s => s.Id == folder.Name);
                 if (skin == null) continue; // a folder for a skin this mod does not have
-                Read(folder, problems, loaded, map => skin.Materials = Materials(map, $"Skin \"{skin.Id}\"", true));
+                Read(folder, problems, loaded, map =>
+                {
+                    var label = $"Skin \"{skin.Id}\"";
+                    var lighting = Lighting(map, label, true);
+                    skin.Materials = Materials(map, label, true);
+                    skin.Lighting = lighting;
+                });
             }
             foreach (var folder in Folders(modDir, SpeciesFolder))
                 Read(folder, problems, loaded, map =>
                 {
                     var species = Identity(map, "species", "a \"species\"");
-                    if (manifest.SpeciesMaterials.ContainsKey(species)) throw new ManifestException($"Species \"{species}\" is already defined by another folder.");
+                    if (manifest.SpeciesMaterials.ContainsKey(species) || manifest.SpeciesLighting.ContainsKey(species))
+                        throw new ManifestException($"Species \"{species}\" is already defined by another folder.");
+                    var lighting = Lighting(map, $"Species \"{species}\"", false);
                     if (Materials(map, $"Species \"{species}\"", false) is { } materials) manifest.SpeciesMaterials[species] = materials;
+                    if (lighting != null) manifest.SpeciesLighting[species] = lighting;
                 });
             foreach (var folder in Folders(modDir, VanillaFolder))
                 Read(folder, problems, loaded, map =>
                 {
                     var species = Identity(map, "species", "a \"species\"");
                     var skin = Identity(map, "skin", "a \"skin\" (the name of the vanilla skin)");
-                    if (manifest.VanillaSkinMaterials.ContainsKey(species + "/" + skin))
-                        throw new ManifestException($"Vanilla skin \"{species}/{skin}\" is already defined by another folder.");
-                    if (Materials(map, $"Vanilla skin \"{species}/{skin}\"", true) is { } materials) manifest.VanillaSkinMaterials[species + "/" + skin] = materials;
+                    var key = species + "/" + skin;
+                    if (manifest.VanillaSkinMaterials.ContainsKey(key) || manifest.VanillaSkinLighting.ContainsKey(key))
+                        throw new ManifestException($"Vanilla skin \"{key}\" is already defined by another folder.");
+                    var lighting = Lighting(map, $"Vanilla skin \"{key}\"", true);
+                    if (Materials(map, $"Vanilla skin \"{key}\"", true) is { } materials) manifest.VanillaSkinMaterials[key] = materials;
+                    if (lighting != null) manifest.VanillaSkinLighting[key] = lighting;
                 });
         }
 
@@ -93,17 +111,13 @@ namespace Tyrant.Framework.Core
         {
             var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var loaded = Loaded.GetOrCreateValue(manifest);
-            foreach (var (owner, materials, folder) in Owners(manifest))
+            foreach (var (owner, materials, lighting, folder) in Owners(manifest))
             {
                 kept.Add(folder);
                 loaded.Add(folder);
-                var map = new Dictionary<string, object?> { ["format"] = Format };
-                if (owner.Kind != MaterialOwnerKind.Skin) map["species"] = owner.Species;
-                if (owner.Kind == MaterialOwnerKind.VanillaSkin) map["skin"] = owner.SkinName;
-                map["materials"] = MaterialOverrides.ToJson(materials);
                 var directory = Path.Combine(modDir, folder.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(directory);
-                AtomicFile.Write(Path.Combine(directory, FileName), Json.Write(map) + "\n");
+                AtomicFile.Write(Path.Combine(directory, FileName), Json.Write(FileMap(owner, materials, lighting)) + "\n");
             }
             foreach (var root in new[] { SkinsFolder, SpeciesFolder, VanillaFolder })
             {
@@ -130,16 +144,50 @@ namespace Tyrant.Framework.Core
             var directory = Path.Combine(modDir, folder.Replace('/', Path.DirectorySeparatorChar));
             var file = Path.Combine(directory, FileName);
             var merged = new Dictionary<string, MaterialOverride>(StringComparer.Ordinal);
+            var (existingMaterials, lighting) = ReadOwnerFile(file, folder, owner);
             if (materials != null && materials.Count > 0)
             {
-                if (File.Exists(file) && ReadMap(file) is { } existing)
-                    foreach (var pair in MaterialOverrides.Parse(existing.TryGetValue("materials", out var m) ? m : null, folder + "/" + FileName, owner.Kind != MaterialOwnerKind.Species) ?? new Dictionary<string, MaterialOverride>())
-                        merged[pair.Key] = pair.Value;
+                foreach (var pair in existingMaterials) merged[pair.Key] = pair.Value;
                 foreach (var pair in materials)
                     if (pair.Value.IsEmpty) merged.Remove(pair.Key);
                     else merged[pair.Key] = pair.Value;
             }
-            if (merged.Count == 0)
+            WriteOwnerFile(modDir, directory, file, owner, merged, lighting);
+        }
+
+        /// <summary>
+        /// Read-modify-write of ONE owner's "lighting": the file's materials stay. Null or an empty block removes it, and the file
+        /// (and folders left empty) goes when nothing is left. Throws <see cref="ManifestException"/> when the existing file cannot be read.
+        /// </summary>
+        public static void SaveOwnerLighting(string modDir, MaterialOwner owner, LightingSettings? lighting)
+        {
+            var folder = ResolveFolder(modDir, owner);
+            var directory = Path.Combine(modDir, folder.Replace('/', Path.DirectorySeparatorChar));
+            var file = Path.Combine(directory, FileName);
+            var (materials, _) = ReadOwnerFile(file, folder, owner);
+            WriteOwnerFile(modDir, directory, file, owner, materials, lighting == null || lighting.IsEmpty ? null : lighting);
+        }
+
+        /// <summary>The owner's lighting as the manifest holds it; null when it has none.</summary>
+        public static LightingSettings? LightingOf(ModManifest manifest, MaterialOwner owner) => owner.Kind switch
+        {
+            MaterialOwnerKind.Skin => manifest.Skins.FirstOrDefault(s => s.Id == owner.SkinId)?.Lighting,
+            MaterialOwnerKind.Species => manifest.SpeciesLighting.TryGetValue(owner.Species ?? "", out var species) ? species : null,
+            _ => manifest.VanillaSkinLighting.TryGetValue(owner.Species + "/" + owner.SkinName, out var vanilla) ? vanilla : null,
+        };
+
+        private static (Dictionary<string, MaterialOverride> Materials, LightingSettings? Lighting) ReadOwnerFile(string file, string folder, MaterialOwner owner)
+        {
+            if (!File.Exists(file) || !(ReadMap(file) is { } existing)) return (new Dictionary<string, MaterialOverride>(StringComparer.Ordinal), null);
+            var label = folder + "/" + FileName;
+            var skinLevel = owner.Kind != MaterialOwnerKind.Species;
+            return (Materials(existing, label, skinLevel) ?? new Dictionary<string, MaterialOverride>(StringComparer.Ordinal), Lighting(existing, label, skinLevel));
+        }
+
+        private static void WriteOwnerFile(string modDir, string directory, string file, MaterialOwner owner,
+            Dictionary<string, MaterialOverride> materials, LightingSettings? lighting)
+        {
+            if (materials.Count == 0 && lighting == null)
             {
                 if (File.Exists(file)) File.Delete(file);
                 DeleteIfEmpty(directory);
@@ -147,12 +195,18 @@ namespace Tyrant.Framework.Core
                 DeleteIfEmpty(Path.Combine(modDir, Root));
                 return;
             }
+            Directory.CreateDirectory(directory);
+            AtomicFile.Write(file, Json.Write(FileMap(owner, materials, lighting)) + "\n");
+        }
+
+        private static Dictionary<string, object?> FileMap(MaterialOwner owner, IReadOnlyDictionary<string, MaterialOverride> materials, LightingSettings? lighting)
+        {
             var map = new Dictionary<string, object?> { ["format"] = Format };
             if (owner.Kind != MaterialOwnerKind.Skin) map["species"] = owner.Species;
             if (owner.Kind == MaterialOwnerKind.VanillaSkin) map["skin"] = owner.SkinName;
-            map["materials"] = MaterialOverrides.ToJson(merged);
-            Directory.CreateDirectory(directory);
-            AtomicFile.Write(file, Json.Write(map) + "\n");
+            if (LightingJson.ToJson(lighting) is { } written) map[LightingJson.Key] = written;
+            map["materials"] = MaterialOverrides.ToJson(materials);
+            return map;
         }
 
         // The owner's own folder: for species and vanilla skins one already holding its identity (names that sanitize alike share
@@ -189,7 +243,7 @@ namespace Tyrant.Framework.Core
         public static IEnumerable<string> Files(ModManifest manifest)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (_, materials, folder) in Owners(manifest))
+            foreach (var (_, materials, _, folder) in Owners(manifest))
             {
                 var file = folder + "/" + FileName;
                 if (seen.Add(file)) yield return file;
@@ -213,8 +267,8 @@ namespace Tyrant.Framework.Core
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModManifest, HashSet<string>> Loaded =
             new System.Runtime.CompilerServices.ConditionalWeakTable<ModManifest, HashSet<string>>();
 
-        /// <summary>Every owner with materials and its folder; names that sanitize alike get "-2", "-3" (the identity is in the file).</summary>
-        private static IEnumerable<(MaterialOwner Owner, Dictionary<string, MaterialOverride> Materials, string Folder)> Owners(ModManifest manifest)
+        /// <summary>Every owner with materials or lighting and its folder; names that sanitize alike get "-2", "-3" (the identity is in the file).</summary>
+        private static IEnumerable<(MaterialOwner Owner, Dictionary<string, MaterialOverride> Materials, LightingSettings? Lighting, string Folder)> Owners(ModManifest manifest)
         {
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string Unique(MaterialOwner owner)
@@ -224,26 +278,37 @@ namespace Tyrant.Framework.Core
                 for (var n = 2; !used.Add(candidate); n++) candidate = folder + "-" + n;
                 return candidate;
             }
+            static Dictionary<string, MaterialOverride> Of(Dictionary<string, MaterialOverride>? materials) =>
+                materials is { Count: > 0 } ? materials : new Dictionary<string, MaterialOverride>(StringComparer.Ordinal);
+            static LightingSettings? Lit(LightingSettings? lighting) => lighting == null || lighting.IsEmpty ? null : lighting;
             foreach (var skin in manifest.Skins)
-                if (skin.Materials is { Count: > 0 } skinMaterials)
+                if (skin.Materials is { Count: > 0 } || Lit(skin.Lighting) != null)
                 {
                     var owner = new MaterialOwner(MaterialOwnerKind.Skin, skin.Id, null, null);
-                    yield return (owner, skinMaterials, Unique(owner));
+                    yield return (owner, Of(skin.Materials), Lit(skin.Lighting), Unique(owner));
                 }
-            foreach (var pair in manifest.SpeciesMaterials.OrderBy(p => p.Key, StringComparer.Ordinal))
-                if (pair.Value.Count > 0)
-                {
-                    var owner = new MaterialOwner(MaterialOwnerKind.Species, null, pair.Key, null);
-                    yield return (owner, pair.Value, Unique(owner));
-                }
-            foreach (var pair in manifest.VanillaSkinMaterials.OrderBy(p => p.Key, StringComparer.Ordinal))
+            var species = manifest.SpeciesMaterials.Where(p => p.Value.Count > 0).Select(p => p.Key)
+                .Concat(manifest.SpeciesLighting.Where(p => !p.Value.IsEmpty).Select(p => p.Key))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            foreach (var key in species)
             {
-                if (pair.Value.Count == 0) continue;
-                var slash = pair.Key.IndexOf('/');
-                if (slash <= 0 || slash == pair.Key.Length - 1)
-                    throw new ManifestException($"Vanilla skin materials \"{pair.Key}\": the key must be \"<species>/<skin>\".");
-                var owner = new MaterialOwner(MaterialOwnerKind.VanillaSkin, null, pair.Key.Substring(0, slash), pair.Key.Substring(slash + 1));
-                yield return (owner, pair.Value, Unique(owner));
+                var owner = new MaterialOwner(MaterialOwnerKind.Species, null, key, null);
+                manifest.SpeciesMaterials.TryGetValue(key, out var materials);
+                manifest.SpeciesLighting.TryGetValue(key, out var lighting);
+                yield return (owner, Of(materials), Lit(lighting), Unique(owner));
+            }
+            var vanilla = manifest.VanillaSkinMaterials.Where(p => p.Value.Count > 0).Select(p => p.Key)
+                .Concat(manifest.VanillaSkinLighting.Where(p => !p.Value.IsEmpty).Select(p => p.Key))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            foreach (var key in vanilla)
+            {
+                var slash = key.IndexOf('/');
+                if (slash <= 0 || slash == key.Length - 1)
+                    throw new ManifestException($"Vanilla skin materials \"{key}\": the key must be \"<species>/<skin>\".");
+                var owner = new MaterialOwner(MaterialOwnerKind.VanillaSkin, null, key.Substring(0, slash), key.Substring(slash + 1));
+                manifest.VanillaSkinMaterials.TryGetValue(key, out var materials);
+                manifest.VanillaSkinLighting.TryGetValue(key, out var lighting);
+                yield return (owner, Of(materials), Lit(lighting), Unique(owner));
             }
         }
 
@@ -303,6 +368,9 @@ namespace Tyrant.Framework.Core
 
         private static string Identity(Dictionary<string, object?> map, string key, string what) =>
             map.TryGetValue(key, out var value) && value is string text && text.Trim().Length > 0 ? text.Trim() : throw new ManifestException($"It needs {what}.");
+
+        private static LightingSettings? Lighting(Dictionary<string, object?> map, string owner, bool skinLevel) =>
+            map.TryGetValue(LightingJson.Key, out var lighting) ? LightingJson.Parse(lighting, owner, skinLevel) : null;
 
         private static Dictionary<string, MaterialOverride>? Materials(Dictionary<string, object?> map, string owner, bool skinLevel) =>
             map.TryGetValue("materials", out var materials) && materials != null ? MaterialOverrides.Parse(materials, owner, skinLevel) : null;

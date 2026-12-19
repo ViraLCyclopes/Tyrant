@@ -642,6 +642,8 @@ export interface ModDetail {
   materialFiles?: Record<string, string> | null;
   sizeFiles?: Record<string, string> | null;
   skinOrders?: Record<string, string[]> | null;
+  speciesLighting?: ModSpeciesLightingDto[] | null;
+  vanillaSkinLighting?: ModVanillaSkinLightingDto[] | null;
 }
 
 export interface ModEnableParams {
@@ -683,6 +685,30 @@ export interface ModImportResult {
 export interface ModInstallResult {
   message: string;
   warnings: string[];
+}
+
+export interface ModLightingInfo {
+  presets: ModLightingPresetDto[];
+  inheritedValuesJson: string | null;
+  inheritedFrom: string;
+  slotsGame: number;
+  slotsThisMod: number;
+  slotsOtherMods: number;
+  problem: string | null;
+}
+
+export interface ModLightingInfoParams {
+  id: string;
+  skin?: string | null;
+  species?: string | null;
+  vanillaSkin?: string | null;
+}
+
+export interface ModLightingPresetDto {
+  asset: string;
+  name: string;
+  valuesJson: string;
+  usedBy: string[];
 }
 
 export interface ModLooksChangeDto {
@@ -1082,6 +1108,15 @@ export interface ModSetDetailsParams {
   description?: string | null;
 }
 
+export interface ModSetLightingParams {
+  id: string;
+  revision: string;
+  skin?: string | null;
+  species?: string | null;
+  vanillaSkin?: string | null;
+  lighting?: string | null;
+}
+
 export interface ModSetMaterialFileParams {
   id: string;
   revision: string;
@@ -1280,6 +1315,7 @@ export interface ModSkinDto {
   copiedFromSpecies?: string | null;
   copiedFromSkin?: number | null;
   materialsJson?: string | null;
+  lightingJson?: string | null;
 }
 
 export interface ModSkinModel {
@@ -1331,6 +1367,11 @@ export interface ModSoundFilesDto {
 export interface ModSpeciesBehaviourDto {
   startFrom: string;
   rules: string[];
+}
+
+export interface ModSpeciesLightingDto {
+  species: string;
+  lightingJson: string;
 }
 
 export interface ModSpeciesMaterialsDto {
@@ -1456,6 +1497,12 @@ export interface ModThumbnailResult {
 export interface ModUnityProjectDto {
   directory: string;
   readme: string;
+}
+
+export interface ModVanillaSkinLightingDto {
+  species: string;
+  skin: string;
+  lightingJson: string;
 }
 
 export interface ModVanillaSkinList {
@@ -1814,6 +1861,7 @@ export interface RpcMethods {
   "mods.get": { params: ModIdParams; result: ModDetail };
   "mods.import": { params: ModImportParams; result: ModImportResult };
   "mods.install": { params: ModIdParams; result: JobStarted };
+  "mods.lightingInfo": { params: ModLightingInfoParams; result: ModLightingInfo };
   "mods.list": { params: void; result: ModsListResult };
   "mods.looksChanges": { params: ModIdParams; result: ModLooksChanges };
   "mods.makeStartingSkin": { params: ModMakeStartingSkinParams; result: ModDetail };
@@ -1846,6 +1894,7 @@ export interface RpcMethods {
   "mods.setColors": { params: ModSetColorsParams; result: ModDetail };
   "mods.setCompression": { params: ModSetCompressionParams; result: ModDetail };
   "mods.setDetails": { params: ModSetDetailsParams; result: ModDetail };
+  "mods.setLighting": { params: ModSetLightingParams; result: ModDetail };
   "mods.setMaterialFile": { params: ModSetMaterialFileParams; result: ModDetail };
   "mods.setMaterials": { params: ModSetMaterialsParams; result: ModDetail };
   "mods.setPortraits": { params: ModSetPortraitsParams; result: ModDetail };

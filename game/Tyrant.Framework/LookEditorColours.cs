@@ -36,7 +36,7 @@ namespace Tyrant.Framework
         }
 
         /// <summary>The stops the tab shows: the draft's own ramp, else the one the animal wears; null when it is not stops.</summary>
-        private static List<Rgb>? ShownStops() => (_draft?.Current.Iridescence?.Ramp ?? _below?.Iridescence?.Ramp)?.Stops;
+        private static List<Rgb>? ShownStops() => _onLightingTab ? LightingStops() : (_draft?.Current.Iridescence?.Ramp ?? _below?.Iridescence?.Ramp)?.Stops;
 
         /// <summary>
         /// The Colours choice: the stops in effect stay (a lower layer's are pinned in the draft, all of them); a thin film gives
@@ -54,7 +54,8 @@ namespace Tyrant.Framework
             Changed(rebuild: true);
         }
 
-        private static void ColourRows(List<Rgb> stops)
+        /// <param name="single">One colour (the Lighting tab's translucency colour): no + and −.</param>
+        private static void ColourRows(List<Rgb> stops, bool single = false)
         {
             _picker = null;
             _stop = ShimmerColours.Selection(_stop, stops.Count);
@@ -98,6 +99,7 @@ namespace Tyrant.Framework
             }));
             Place((RectTransform)add.Button.transform, 0.78f, 0.89f, 0f, -2f);
             Enable(add, ShimmerColours.CanAdd(stops));
+            add.Button.SetActive(!single);
             var remove = FlatButton(swatches, _font!, "-", Idle, Safe(() =>
             {
                 if (!(ShownStops() is List<Rgb> now) || !ShimmerColours.CanRemove(now)) return;
@@ -105,6 +107,7 @@ namespace Tyrant.Framework
             }));
             Place((RectTransform)remove.Button.transform, 0.89f, 1f, 2f, 0f);
             Enable(remove, ShimmerColours.CanRemove(stops));
+            remove.Button.SetActive(!single);
 
             // The colour square, the hue strip and the hex box.
             var picker = new Picker();
@@ -231,6 +234,12 @@ namespace Tyrant.Framework
 
         private static void SetStops(List<Rgb> stops, bool rebuild)
         {
+            if (_onLightingTab)
+            {
+                if (stops.Count > 0) SetLightingColour(stops[0], rebuild);
+                if (!rebuild) Refresh(stops);
+                return;
+            }
             _draft!.SetRamp(new RampSource { Stops = stops }); // a new ramp object: its texture is made again, the old one swept
             Changed(rebuild);
             if (!rebuild) Refresh(stops);

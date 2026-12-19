@@ -3,6 +3,7 @@
   import type { ModDetail, ModMaterialInfo, ModMaterialProperty, ModSkinDto, ModSpeciesPresets } from '$lib/rpc/types.gen';
   import { getSession } from '$lib/stores/session.svelte';
   import IridescencePanel from './IridescencePanel.svelte';
+  import LightingPanel from './LightingPanel.svelte';
   import { applyPresetBlock, cloneMaterial, GAME, parseFurJson, parseIridescenceJson, parseMaterial, replaceMaterial, START_FUR_LENGTH, toMaterialsJson, type FurAge, type MaterialModel } from './materials';
   import type { ModDoc } from './modDoc.svelte';
 
@@ -257,6 +258,7 @@
 </script>
 
 <div class="material">
+  <LightingPanel {doc} {skin} {species} {vanillaSkin} /><!-- the whole animal, not one material: above the material's settings -->
   {#if name}<p class="hint">Material: {name}</p>{/if}
   {#if reason}<p class="hint">{reason}</p>{/if}
   {#if !info}

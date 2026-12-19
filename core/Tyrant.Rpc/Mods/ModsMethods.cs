@@ -410,7 +410,8 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
                     based is null ? null : ShaderSlots.Shown(based.Male.Keys.ToList(), shader),
                     based is null ? null : ShaderSlots.Shown(based.Female.Keys.ToList(), shader), s.Model, ModRigBone.Of(s.Rig), s.Group, s.Portraits,
                     ReferenceEquals(Tyrant.Framework.Core.StartingSkins.Of(m, s.Species), s), s.CopiedFrom?.Species, s.CopiedFrom?.Skin,
-                    s.Materials is null ? null : Tyrant.Framework.Core.Json.Write(Tyrant.Framework.Core.MaterialOverrides.ToJson(s.Materials)));
+                    s.Materials is null ? null : Tyrant.Framework.Core.Json.Write(Tyrant.Framework.Core.MaterialOverrides.ToJson(s.Materials)),
+                    LightingJsonOf(s.Lighting));
             }).ToList(),
             m.Models.Where(x => x.HasModelOrRig).Select(x => x.File.Length == 0
                     ? new ModModelDto(x.Target, null, "", [], [], [], false, null, false, ModRigBone.Of(x.Rig))
@@ -425,7 +426,9 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
             VanillaSkinMaterials: VanillaSkinMaterialsOf(m),
             MaterialFiles: mod.MaterialFileTexts(),
             SizeFiles: mod.SizeFiles(),
-            SkinOrders: SkinOrdersOf(mod, install));
+            SkinOrders: SkinOrdersOf(mod, install),
+            SpeciesLighting: SpeciesLightingOf(m),
+            VanillaSkinLighting: VanillaSkinLightingOf(m));
     }
 
     /// <summary>The shown picker order of every own species with a starting skin; null for none.</summary>

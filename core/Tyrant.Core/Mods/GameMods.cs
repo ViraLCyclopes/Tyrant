@@ -125,6 +125,16 @@ public sealed class GameMods(Func<GameInstall, bool>? isGameRunning = null)
         WriteList(install, entries);
     }
 
+    /// <summary>The enabled installed mods that read, in the framework's load order (Vanilla Looks last).</summary>
+    public IReadOnlyList<(string Id, ModManifest Manifest)> EnabledInLoadOrder(GameInstall install)
+    {
+        _lastOrder = null;
+        List(install);
+        return _lastOrder ?? [];
+    }
+
+    private List<(string, ModManifest)>? _lastOrder;
+
     public IReadOnlyList<InstalledMod> List(GameInstall install)
     {
         var root = ModLoaderInstaller.ModsDir(install);
@@ -157,9 +167,10 @@ public sealed class GameMods(Func<GameInstall, bool>? isGameRunning = null)
             .Concat(manifests.Keys.Where(id => entries.All(e => e.Id != id)).Order(StringComparer.Ordinal))
             .OrderBy(id => id == ModCatalog.VanillaLooksId)
             .Select(id => (id, manifests[id])).ToList();
+        _lastOrder = order;
         var clashes = ModelTable.Clashes(order);
         var prefabClashes = PrefabTable.Clashes(order.Select(o => (o.id, Path.Combine(root, o.id))).ToList());
-        var materialClashes = MaterialTable.Clashes(order);
+        var materialClashes = MaterialTable.Clashes(order).Concat(LightingTable.Clashes(order)).ToList();
         IEnumerable<string> ClashesOf(string id) =>
             clashes.Where(c => c.Loser == id).Select(c => c.Message).Concat(prefabClashes.Where(c => c.Loser == id).Select(c => c.Message))
                 .Concat(materialClashes.Where(c => c.Loser == id).Select(c => c.Message));

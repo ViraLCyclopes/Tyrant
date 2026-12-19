@@ -85,7 +85,7 @@ public sealed record ModSkinDto(string Id, string Key, string Species, string Na
     IReadOnlyDictionary<string, string>? Male, IReadOnlyDictionary<string, string>? Female, string? ColorsJson,
     IReadOnlyList<string>? BaseMaleSlots, IReadOnlyList<string>? BaseFemaleSlots, string? Model = null, IReadOnlyList<ModRigBone>? Rig = null,
     string? Group = null, IReadOnlyDictionary<string, string>? Portraits = null, bool Starting = false, string? CopiedFromSpecies = null, int? CopiedFromSkin = null,
-    string? MaterialsJson = null);
+    string? MaterialsJson = null, string? LightingJson = null);
 
 /// <summary>One portrait to set: a PNG file path, or base64 PNG data (Rendered: made by the app from the 3D view). Null resets the slot.</summary>
 public sealed record ModPortraitSourceDto(string? Png = null, string? Data = null, bool Rendered = false);
@@ -160,7 +160,30 @@ public sealed record ModDetail(string Id, string Name, string Version, string? A
     IReadOnlyList<ModSoundDto> Sounds, string FilesStamp = "", IReadOnlyDictionary<string, string>? PrefabFiles = null,
     IReadOnlyList<ModPrefabTargetDto>? PrefabTargets = null, IReadOnlyList<ModSpeciesUseDto>? UsesSpeciesFrom = null, IReadOnlyList<ModSpeciesMaterialsDto>? SpeciesMaterials = null,
     IReadOnlyList<ModVanillaSkinMaterialsDto>? VanillaSkinMaterials = null, IReadOnlyDictionary<string, string>? MaterialFiles = null,
-    IReadOnlyDictionary<string, string>? SizeFiles = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? SkinOrders = null);
+    IReadOnlyDictionary<string, string>? SizeFiles = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? SkinOrders = null,
+    IReadOnlyList<ModSpeciesLightingDto>? SpeciesLighting = null, IReadOnlyList<ModVanillaSkinLightingDto>? VanillaSkinLighting = null);
+
+/// <summary>A species' lighting block as materials.json writes it.</summary>
+public sealed record ModSpeciesLightingDto(string Species, string LightingJson);
+
+/// <summary>A vanilla skin's lighting block as materials.json writes it.</summary>
+public sealed record ModVanillaSkinLightingDto(string Species, string Skin, string LightingJson);
+
+/// <summary>mods.setLighting: exactly one of Skin, Species, VanillaSkin ("&lt;species&gt;/&lt;skin name&gt;"); Lighting null or {} removes it.</summary>
+public sealed record ModSetLightingParams(string Id, string Revision, string? Skin = null, string? Species = null, string? VanillaSkin = null, string? Lighting = null);
+
+public sealed record ModLightingInfoParams(string Id, string? Skin = null, string? Species = null, string? VanillaSkin = null);
+
+/// <summary>A game lighting profile: its asset name, plain name, its six values as a lighting block, and the species whose own profile it is.</summary>
+public sealed record ModLightingPresetDto(string Asset, string Name, string ValuesJson, IReadOnlyList<string> UsedBy);
+
+/// <summary>
+/// What the Lighting panel needs: the game's presets, what applies under this owner (InheritedValuesJson null: no profile;
+/// InheritedFrom "species" | "game" | "none"), the slots the game, this mod and the other enabled mods need, and Problem (no
+/// lighting in the dump).
+/// </summary>
+public sealed record ModLightingInfo(IReadOnlyList<ModLightingPresetDto> Presets, string? InheritedValuesJson, string InheritedFrom,
+    int SlotsGame, int SlotsThisMod, int SlotsOtherMods, string? Problem);
 
 public sealed record ModSpeciesUseDto(string ModId, string? ModName, int Skins, bool InWorkspace, bool Installed, bool Enabled);
 

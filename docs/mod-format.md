@@ -296,6 +296,57 @@ Mods tab lists the clash (the framework logs it in the game too). Mod Check does
 
 Materials need Tyrant Framework 0.2.0 or newer.
 
+## Lighting (translucency and fur sheen)
+
+The game's December 2026 update added **lighting profiles**: per species and per skin, light can show through the animal
+when it is backlit (a subsurface-style glow, like ears or a frill against the sun), and fur can get a sheen along its
+strands. A skin, a vanilla skin or a whole species (a custom species too) can pick one of the game's profiles, take another
+species' lighting, use none, or set its own values. In the app: the **Lighting** card at the top of the same Material pages
+as above. In game: the look editor's **Lighting** tab. CLI: `tyrant mod lighting <mod> --skin <id> | --species <id> |
+--vanilla-skin <species/skin>` with `--from`, the value options below, `--same-as-species`, `--clear`; `--presets` lists
+the game's profiles; with no other option it shows what is set.
+
+It is the `lighting` key of the owner's `materials.json`, beside `materials`:
+
+```json
+{
+  "format": 1,
+  "species": "Titanoboa",
+  "lighting": {
+    "from": "AnimalLighting_Skin",
+    "translucency": 0.6,
+    "translucencyColor": "#ff9a7a"
+  },
+  "materials": {}
+}
+```
+
+| Key | Range | What it does |
+|---|---|---|
+| `from` | a game profile's name, `"none"`, or `{ "species": "<id>" }` | Where it starts. Left out: what applies below (a skin: its species'; a species: the game's own, for a custom species its template's). |
+| `translucency` | 0–1 | How much light shows through the animal when it is backlit, with a softer light wrap. |
+| `translucencyColor` | `#rrggbb` | The colour of the light that shows through. |
+| `viewDependency` | 0–1 | How tightly the light that shows through gathers around the direction of the light. |
+| `furSheen` | 0–1 | A sheen along the fur that replaces the normal highlight. It only shows where the fur map has fur. |
+| `sheenIntensity` | 0–8 | How bright the fur sheen is. |
+| `sheenSharpness` | 0–1 | High values narrow the sheen into a band across the fur; low values spread it over the whole coat. |
+
+A value left out comes from the start. On a skin, `"lighting": "species"` means **Same as species**: the skin follows its
+species (a species file cannot say this). A skin with no `lighting` keeps what the game gives it (a mod skin: its base
+skin's). For vanilla species and skins any mod can set lighting; the later mod in the load order wins the whole block, and
+the Mods tab lists the override.
+
+**Slots.** The game has room for **15** lighting profiles at once (it uses 7 itself). A preset used as it is costs no slot;
+owners whose final values are exactly the same share one; every other set of values takes one more. When the table is full,
+the animals shown last fall back to plain lighting. The app's Lighting card counts the slots (this mod, the game, other
+installed mods), Check warns past 15, the framework logs the count after loading, and the look editor refuses a new look at
+15. Lighting is never per animal for the same reason: the look editor's **This animal** is greyed on the Lighting tab.
+
+**What you need.** Only modders need a fresh data dump (the app reads the presets from it; a dump from before the update
+says so, and the values stay editable). Players need the updated game and Tyrant Framework 0.2.3. On a game without
+lighting profiles the framework skips lighting (one log line) and loads everything else. A 0.2.2 framework ignores the
+`lighting` key; a 0.2.2 app that re-saves the file drops it.
+
 ## The in-game editor
 
 Tyrant Framework adds a small **Tyrant** button (a **T**) in two places:

@@ -409,7 +409,7 @@ namespace Tyrant.Framework
             if (!shown)
             {
                 if (_animal == null && !_awaitPreview) return;
-                var message = EditorScopes.NurseryClosed(_draft?.IsDirty == true, out var keep);
+                var message = EditorScopes.NurseryClosed(_draft?.IsDirty == true || LightingDirty, out var keep);
                 if (!keep) AnimalGone(_closedKept && _message.Length > 0 && _message != ClosedKeptMessage ? _message : message); // "Saved to …" stays
                 else if (!_closedKept) KeepClosed(message);
                 return;
@@ -442,7 +442,7 @@ namespace Tyrant.Framework
                 if (_detached || !ReferenceEquals(current, _animal) || context.Variant != _context!.Variant) Repoint(current, context);
                 return;
             }
-            if (_draft == null || !_draft.IsDirty)
+            if ((_draft == null || !_draft.IsDirty) && !LightingDirty)
             {
                 Select(current, keepMessage: _detached); // after a save made while it showed another look, "Saved to …" stays
                 return;
