@@ -70,9 +70,11 @@ namespace Tyrant.Framework
                 }
                 var tabs = TopRow(main, 74f, 24f);
                 _irisTab = FlatButton(tabs, _font, "Iridescence", Idle, Safe(() => ChooseTab(fur: false)));
-                Place((RectTransform)_irisTab.Button.transform, 0f, 0.5f, 0f, -2f);
+                Place((RectTransform)_irisTab.Button.transform, 0f, 1f / 3f, 0f, -2f);
                 _furTab = FlatButton(tabs, _font, "Fur", Idle, Safe(() => ChooseTab(fur: true)));
-                Place((RectTransform)_furTab.Button.transform, 0.5f, 1f, 2f, 0f);
+                Place((RectTransform)_furTab.Button.transform, 1f / 3f, 2f / 3f, 2f, -2f);
+                _lightTab = FlatButton(tabs, _font, "Lighting", Idle, Safe(ChooseLighting));
+                Place((RectTransform)_lightTab.Button.transform, 2f / 3f, 1f, 2f, 0f);
 
                 var body = Child(main, "Body", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
                 body.offsetMin = new Vector2(0f, 120f);
@@ -256,6 +258,7 @@ namespace Tyrant.Framework
         private static void ChooseTab(bool fur)
         {
             _onFurTab = fur;
+            _onLightingTab = false;
             Rebuild();
         }
 
@@ -344,15 +347,17 @@ namespace Tyrant.Framework
             }
             foreach (var pair in ScopeButtons)
             {
-                var available = Available(pair.Key);
+                var available = Available(pair.Key) && !(_onLightingTab && pair.Key == LookScope.Animal); // lighting is never per animal
                 SetColor(pair.Value.Button.GetComponent(Image!), pair.Key == _scope && available ? Green : Idle);
                 SetInteractable(pair.Value.Button.GetComponent(Button!), available);
                 SetText(pair.Value.Label.transform, EditorScopes.Label(_entry, pair.Key)); // "Next created" in the Nursery
                 Traverse.Create(pair.Value.Label).Property("color").SetValue(available ? Color.white : Faint);
             }
-            SetColor(_irisTab.Button.GetComponent(Image!), _onFurTab ? Idle : Green);
+            SetColor(_irisTab.Button.GetComponent(Image!), _onFurTab || _onLightingTab ? Idle : Green);
             SetColor(_furTab.Button.GetComponent(Image!), _onFurTab ? Green : Idle);
-            _exportColours.Button.SetActive(!_onFurTab); // the shimmer colours are the Iridescence tab's
+            SetColor(_lightTab.Button.GetComponent(Image!), _onLightingTab ? Green : Idle);
+            _export.Button.SetActive(!_onLightingTab); // the lighting has no mask or colours to export
+            _exportColours.Button.SetActive(!_onFurTab && !_onLightingTab); // the shimmer colours are the Iridescence tab's
             Place((RectTransform)_export.Button.transform, 0f, _onFurTab ? 1f : 0.5f, 0f, _onFurTab ? 0f : -2f);
         }
 
@@ -360,7 +365,7 @@ namespace Tyrant.Framework
         {
             if (_status == null) return;
             var editing = _draft != null && _animal != null;
-            var dirty = _draft?.IsDirty == true;
+            var dirty = _draft?.IsDirty == true || LightingDirty;
             SetLabel(_status, _message.Length > 0 ? _message : editing ? StatusLine() : "");
             SetLabel(_save.Label, dirty ? "Save *" : "Save");
             SetInteractable(_save.Button.GetComponent(Button!), dirty && _target != null);

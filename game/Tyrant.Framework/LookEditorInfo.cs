@@ -29,6 +29,12 @@ namespace Tyrant.Framework
             ["length"] = "How long the fur is at its longest. The fur mask's red channel scales it per area: black = none, grey = shorter, white = this full length.",
             ["droop"] = "How much the fur hangs down instead of standing out from the skin. Droop X, Y and Z set the direction it falls towards.",
             ["wind"] = "How the fur sways in the wind: strength is how far it moves, speed how fast, scale how big the gusts are across the body.",
+            ["light.furSheen"] = LightingFields.Find("furSheen")!.Info,
+            ["light.sheenIntensity"] = LightingFields.Find("sheenIntensity")!.Info,
+            ["light.sheenSharpness"] = LightingFields.Find("sheenSharpness")!.Info,
+            ["light.translucency"] = LightingFields.Find("translucency")!.Info,
+            ["light.viewDependency"] = LightingFields.Find("viewDependency")!.Info,
+            ["light.colour"] = LightingFields.ColourInfo,
         };
 
         /// <summary>
@@ -40,7 +46,7 @@ namespace Tyrant.Framework
             if (_content == null || _font == null || _content.childCount == 0 || !InfoTexts.TryGetValue(key, out var text)) return;
             var row = (RectTransform)_content.GetChild(_content.childCount - 1);
             if (row.childCount == 0) return;
-            var tab = _onFurTab ? "fur" : "iridescence";
+            var tab = _onLightingTab ? "lighting" : _onFurTab ? "fur" : "iridescence";
             var open = Infos.IsOpen(tab, key);
 
             var first = (RectTransform)row.GetChild(0);

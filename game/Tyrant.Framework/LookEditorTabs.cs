@@ -71,6 +71,7 @@ namespace Tyrant.Framework
                     ? "This animal's material cannot be read (it may still be loading); select it again."
                     : "Select an animal in the park. The window stays open while you pick others.");
             }
+            else if (_onLightingTab) LightingRows();
             else if (_onFurTab) FurRows();
             else IridescenceRows();
             Footer();

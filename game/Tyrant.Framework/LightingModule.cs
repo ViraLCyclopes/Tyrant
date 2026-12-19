@@ -41,6 +41,9 @@ namespace Tyrant.Framework
         // The look editor's unsaved fork: where it was put and what was there before.
         private static (object Target, FieldInfo Field, ScriptableObject Fork, object? Before)? _live;
 
+        // Each species or skin edited live keeps its fork for the whole run: a Reset and a new edit reuse it (a slot is never freed).
+        private static readonly Dictionary<object, ScriptableObject> Forks = new Dictionary<object, ScriptableObject>(ReferenceComparer.Instance);
+
         public static bool Available => _profileType != null;
 
         public static int SlotsInUse { get; private set; }
@@ -132,6 +135,21 @@ namespace Tyrant.Framework
 
         public static string? ProfileNameOf(object speciesData, int skinIndex) => (Effective(speciesData, skinIndex) as ScriptableObject)?.name;
 
+        /// <summary>A game profile's values by its asset name; null when the game has none.</summary>
+        public static LightingValues? PresetValues(string asset) => GameProfiles().TryGetValue(asset, out var p) ? Read(p) : null;
+
+        /// <summary>A species' own (base) lighting values; null when it has no profile or is unknown.</summary>
+        public static LightingValues? SpeciesValues(string speciesId)
+        {
+            var data = SpeciesData.FirstOrDefault(d => string.Equals(IdOf(d), speciesId, StringComparison.OrdinalIgnoreCase));
+            return data != null && _speciesField!.GetValue(data) is ScriptableObject p && p != null ? Read(p) : null;
+        }
+
+        /// <summary>Species ids that have a lighting profile, sorted: the "Like species" choices.</summary>
+        public static IReadOnlyList<string> SpeciesWithLighting() =>
+            SpeciesData.Where(d => _speciesField!.GetValue(d) is ScriptableObject p && p != null).Select(IdOf).OfType<string>()
+                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToList();
+
         /// <summary>
         /// Gives the scope (Whole species, or the skin) its own profile to edit live, starting from what it shows now; null with
         /// <paramref name="refused"/> set when the game's table is full. A second call for the same target returns the same fork.
@@ -144,16 +162,21 @@ namespace Tyrant.Framework
             if (target == null) return null;
             if (_live is { } live && ReferenceEquals(live.Target, target)) return live.Fork;
             ClearLive();
-            if (SlotsInUse >= LightingSlots.Usable)
-            {
-                refused = "No free lighting slot: the game has room for 15 lighting profiles and all are in use. Use a preset, or give this the same values as another skin.";
-                return null;
-            }
             var start = ValuesOf(speciesData, skinIndex) ?? LightingValues.GameDefaults();
-            var fork = _pool!.Fork(start);
+            if (Forks.TryGetValue(target, out var fork)) _pool!.Write(fork, start);
+            else
+            {
+                if (SlotsInUse >= LightingSlots.Usable)
+                {
+                    refused = "No free lighting slot: the game has room for 15 lighting profiles and all are in use. Use a preset, or give this the same values as another skin.";
+                    return null;
+                }
+                fork = _pool!.Fork(start);
+                Forks[target] = fork;
+                SlotsInUse++;
+            }
             _live = (target, field, fork, field.GetValue(target));
             field.SetValue(target, fork);
-            SlotsInUse++;
             return fork;
         }
 

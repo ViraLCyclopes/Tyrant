@@ -107,6 +107,9 @@ namespace Tyrant.Framework
         /// <summary>The park is gone with every object of ours in it; unsaved edits are dropped.</summary>
         public static void LeavePark()
         {
+            _lightFork = null;
+            _lightDraft = null;
+            LightingModule.ClearLive();
             ClearLive(reapply: false);
             if (_canvas != null) UnityEngine.Object.Destroy(_canvas);
             DestroyButtons();
@@ -131,6 +134,7 @@ namespace Tyrant.Framework
         {
             try
             {
+                ClearLightingLive();
                 ClearLive(reapply: true);
             }
             finally
@@ -230,7 +234,7 @@ namespace Tyrant.Framework
         /// </summary>
         private static void Confirm(Action then, Action? keep = null)
         {
-            if (_draft == null || !_draft.IsDirty)
+            if ((_draft == null || !_draft.IsDirty) && !LightingDirty)
             {
                 then();
                 return;
@@ -238,6 +242,7 @@ namespace Tyrant.Framework
             ShowModal("Discard changes?", "The changes to this look are not saved.", () =>
             {
                 ClearLive(reapply: true);
+                ResetLighting();
                 _draft?.Reset();
                 Switch.Forget();
                 FurSwitch.Forget();
@@ -302,7 +307,7 @@ namespace Tyrant.Framework
 
         private static void ChooseScope(LookScope scope)
         {
-            if (scope == _scope || !Available(scope)) return;
+            if (scope == _scope || !Available(scope) || (_onLightingTab && scope == LookScope.Animal)) return;
             Confirm(() =>
             {
                 ClearLive(reapply: true);
@@ -349,6 +354,7 @@ namespace Tyrant.Framework
             _matching = MaterialsModule.AnimalsMatching(_scope, _animal).ToList(); // once per draft: a slider move only re-applies (and adds newcomers)
             MatchingRead();
             _below = MaterialsModule.Below(_animal, _scope); // never a higher layer: the draft's scope and above are left out
+            NewLightingDraft();
             if (NextCreated) PushLive(keywords: true); // the look kept for the next animal is in memory only: the preview shows it from the draft
         }
 
@@ -402,6 +408,11 @@ namespace Tyrant.Framework
         /// <summary>After an edit: the draft goes live on every animal it reaches; <paramref name="rebuild"/> redraws the rows.</summary>
         private static void Changed(bool rebuild = false)
         {
+            if (_onLightingTab)
+            {
+                LightingChanged(rebuild);
+                return;
+            }
             if (_draft == null || _context == null) return;
             var on = OwnOn();
             var grow = _draft.Current.Fur?.Grow;
@@ -511,6 +522,16 @@ namespace Tyrant.Framework
 
         private static void Save()
         {
+            if (LightingDirty)
+            {
+                var saved = SaveLighting();
+                if (saved) NewLightingDraft();
+                if (!saved || _draft == null || !_draft.IsDirty)
+                {
+                    Rebuild();
+                    return;
+                }
+            }
             if (_draft == null || _context == null || _target == null) return;
             var c = _context;
             var target = _target; // NewDraft below picks the target again
@@ -626,6 +647,7 @@ namespace Tyrant.Framework
 
         private static void Reset()
         {
+            ResetLighting();
             if (_draft == null) return;
             _presetWaiting = null;
             _draft.Reset();
