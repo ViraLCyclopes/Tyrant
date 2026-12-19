@@ -162,7 +162,7 @@
   <button type="submit" disabled={!newId.trim() || session.busy}>New mod</button>
 </form>
 {#if list?.frameworkOutdated}
-  <p class="warn">Tyrant was updated: the framework in the game is older than this Tyrant. Update it (the game must be closed).</p>
+  <p class="warn">Tyrant's files in the game (or MelonLoader) are missing or not the ones this Tyrant brings, so mods or the data dump may fail. Update Tyrant in game (the game must be closed); your mods stay.</p>
   <button class="primary" onclick={updateFramework} disabled={session.busy}>Update Tyrant in game</button>
 {/if}
 <button class="ghost" onclick={addFromZip} disabled={session.busy}>Add mod from zip…</button>

@@ -270,7 +270,7 @@ public sealed class ModInstallCommand : Command<ModInstallCommand.Settings>
         if (ModLoaderInstaller.FrameworkStatus(install, componentDir) != FrameworkState.Current)
         {
             var zip = settings.LoaderZip;
-            if (zip is null && ModLoaderInstaller.GetState(install) == InstallState.NotInstalled)
+            if (zip is null && ModLoaderInstaller.NeedsLoader(install))
             {
                 Console.WriteLine($"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version} ...");
                 using var http = new HttpClient();

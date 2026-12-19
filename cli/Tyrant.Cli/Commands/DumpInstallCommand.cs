@@ -19,8 +19,8 @@ public sealed class DumpInstallCommand : Command<DumpInstallCommand.Settings>
         var zip = settings.LoaderZip;
         var before = ModLoaderInstaller.GetState(install);
         var installer = new ModLoaderInstaller(isGameRunning: CliServices.Launcher.IsRunning);
-        // Only a fresh install needs the MelonLoader archive; an existing MelonLoader just gets the mod.
-        if (zip is null && before == InstallState.NotInstalled)
+        // Only an install without a MelonLoader needs its archive; an existing MelonLoader just gets the mod.
+        if (zip is null && ModLoaderInstaller.NeedsLoader(install))
         {
             Console.WriteLine($"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version} ...");
             using var http = new HttpClient();

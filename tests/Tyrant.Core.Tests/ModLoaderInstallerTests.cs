@@ -520,4 +520,70 @@ public class ModLoaderInstallerTests
         Assert.Contains("Tyrant.Framework.dll", ex.Message);
         Assert.False(File.Exists(Path.Combine(game.Root, "version.dll"))); // nothing was installed
     }
+
+    [Theory]
+    [InlineData("Mods/Tyrant.Dumper.dll", false)]
+    [InlineData("Mods/Tyrant.Dumper.dll", true)]
+    [InlineData("UserLibs/Tyrant.Dumper.Serialization.dll", true)]
+    [InlineData("Mods/Tyrant.Framework.dll", true)]
+    public void A_missing_or_different_tyrant_file_in_the_game_asks_for_an_update_that_repairs_it(string relative, bool delete)
+    {
+        using var game = new FakeGame();
+        var install = new GameInstall(game.Root, null);
+        var shipped = Directory.CreateTempSubdirectory("tyrant-tests-").FullName;
+        foreach (var name in new[] { "Tyrant.Dumper.dll", "Tyrant.Dumper.Serialization.dll", "Tyrant.Framework.dll", "Tyrant.Framework.Core.dll" })
+            File.WriteAllText(Path.Combine(shipped, name), "this Tyrant's " + name);
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader")); // the player's own MelonLoader
+        var installer = new ModLoaderInstaller(isGameRunning: _ => false);
+        installer.Install(install, null, shipped);
+        Assert.Equal(FrameworkState.Current, ModLoaderInstaller.FrameworkStatus(install, shipped));
+
+        var broken = Path.Combine(game.Root, relative);
+        if (delete) File.Delete(broken);
+        else File.WriteAllText(broken, "an older one");
+
+        Assert.Equal(FrameworkState.Outdated, ModLoaderInstaller.FrameworkStatus(install, shipped));
+        installer.Install(install, null, shipped);
+        Assert.Equal(FrameworkState.Current, ModLoaderInstaller.FrameworkStatus(install, shipped));
+    }
+
+    [Theory]
+    [InlineData(true)] // a deleted MelonLoader
+    [InlineData(false)] // only its version.dll, as an antivirus takes it
+    public void A_melonloader_that_is_gone_is_put_back_by_the_update_and_mods_stay(bool wholeLoader)
+    {
+        using var game = new FakeGame();
+        var (zip, sha) = FakeMelonLoaderZip();
+        var install = new GameInstall(game.Root, null);
+        var shipped = FakeGameModsDir();
+        new ModLoaderInstaller(sha).Install(install, zip, shipped);
+        var mod = Path.Combine(ModLoaderInstaller.ModsDir(install), "red-spot", "mod.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(mod)!);
+        File.WriteAllText(mod, "{}");
+        Assert.False(ModLoaderInstaller.NeedsLoader(install));
+
+        File.Delete(Path.Combine(game.Root, "version.dll"));
+        if (wholeLoader) Directory.Delete(Path.Combine(game.Root, "MelonLoader"), recursive: true);
+
+        Assert.True(ModLoaderInstaller.NeedsLoader(install));
+        Assert.Equal(FrameworkState.Outdated, ModLoaderInstaller.FrameworkStatus(install, shipped));
+        new ModLoaderInstaller(sha).Install(install, zip, shipped);
+        Assert.True(File.Exists(Path.Combine(game.Root, "version.dll")));
+        Assert.True(Directory.Exists(Path.Combine(game.Root, "MelonLoader")));
+        Assert.True(File.Exists(mod));
+        Assert.Equal(FrameworkState.Current, ModLoaderInstaller.FrameworkStatus(install, shipped));
+    }
+
+    [Fact]
+    public void A_melonloader_started_through_another_dll_is_left_alone()
+    {
+        using var game = new FakeGame();
+        var (zip, sha) = FakeMelonLoaderZip();
+        var install = new GameInstall(game.Root, null);
+        new ModLoaderInstaller(sha).Install(install, zip, FakeGameModsDir());
+        File.Move(Path.Combine(game.Root, "version.dll"), Path.Combine(game.Root, "winmm.dll")); // players do this when another tool uses version.dll
+
+        Assert.False(ModLoaderInstaller.NeedsLoader(install));
+    }
 }

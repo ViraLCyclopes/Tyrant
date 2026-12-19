@@ -609,3 +609,7 @@ Needs the game. Steps marked **(game)** start the game.
      error that starts with "The game closed before the data dump was written", with the log's reason, and the old data stays.
 194. **(ask first)** Quit Steam's launch dialog (or cancel the launch): **Refresh all** ends with a red "Data dump failed: The
      game did not start…" in the log, after the other steps' "done".
+195. Close the game, delete `Mods/Tyrant.Dumper.dll` from the game folder and reopen Tyrant: Workspace says Tyrant's files are
+     missing or different and offers **Update Tyrant in game**; after it the warning is gone and installed mods are still there.
+196. Close the game, move `version.dll` and the `MelonLoader` folder out of the game folder: Workspace shows the same warning, and
+     **Update Tyrant in game** brings MelonLoader back (mods stay).

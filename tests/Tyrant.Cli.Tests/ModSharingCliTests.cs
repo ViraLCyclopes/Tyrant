@@ -263,6 +263,8 @@ public class ModSharingCliTests
         var shipped = Path.Combine(Path.GetTempPath(), "tyrant-tests", Guid.NewGuid().ToString("N"), "dumper");
         Directory.CreateDirectory(shipped);
         File.WriteAllText(Path.Combine(shipped, "Tyrant.Framework.dll"), "framework");
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader"));
         Directory.CreateDirectory(Path.Combine(game.Root, "Mods"));
         File.WriteAllText(Path.Combine(game.Root, "Mods", "Tyrant.Framework.dll"), "framework");
         Directory.CreateDirectory(Path.Combine(game.Root, "UserData", "Tyrant"));

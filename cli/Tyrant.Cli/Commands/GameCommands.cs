@@ -16,7 +16,7 @@ public sealed class GameStatusCommand : Command<WorkspaceSettings>
         Console.WriteLine($"Framework: {inGame} in the game · {FrameworkInfo.Version} in this Tyrant"
             + (state == FrameworkState.Outdated ? " — out of date: run 'tyrant game update' (or Workspace tab → Update Tyrant in game)." : ""));
         var loader = ModLoaderInstaller.LoaderVersionInGame(install)
-            ?? (ModLoaderInstaller.GetState(install) == InstallState.NotInstalled ? "not installed" : "installed");
+            ?? (ModLoaderInstaller.NeedsLoader(install) ? "not installed" : "installed");
         Console.WriteLine($"MelonLoader: {loader}");
         return ExitCodes.Ok;
     }

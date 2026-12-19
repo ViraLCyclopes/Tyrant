@@ -11,7 +11,7 @@ public enum FrameworkState
     Missing,
     Current,
 
-    /// <summary>The game's Tyrant.Framework*.dll differ from the ones this Tyrant ships (Tyrant was updated).</summary>
+    /// <summary>A Tyrant file in the game (framework or data dumper) is missing or differs from the one this Tyrant ships, or MelonLoader is gone; installing again repairs it.</summary>
     Outdated,
 }
 
@@ -86,7 +86,10 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
 
     /// <summary>The framework's files in componentDir and where each goes in the game: the mod in Mods/, its libraries in UserLibs/.</summary>
     public static IReadOnlyList<(string Source, string Relative)> FrameworkLayout(string componentDir) =>
-        (Directory.Exists(componentDir) ? Directory.GetFiles(componentDir, "Tyrant.Framework*.dll") : [])
+        Layout(componentDir, "Tyrant.Framework*.dll");
+
+    private static IReadOnlyList<(string Source, string Relative)> Layout(string componentDir, string pattern) =>
+        (Directory.Exists(componentDir) ? Directory.GetFiles(componentDir, pattern) : [])
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .Select(f => (f, (MelonModFiles.Contains(Path.GetFileName(f)) ? "Mods/" : "UserLibs/") + Path.GetFileName(f)))
             .ToList();
@@ -106,11 +109,12 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
         return info.FileVersion is null ? null : $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}";
     }
 
-    /// <summary>Compares the framework DLLs Tyrant ships (componentDir) with the game's, by SHA-256.</summary>
+    /// <summary>Compares the DLLs Tyrant ships (componentDir), the data dumper's too, with the game's, by SHA-256. Missing: Tyrant is not installed.</summary>
     public static FrameworkState FrameworkStatus(GameInstall install, string componentDir)
     {
-        if (!HasFramework(install)) return FrameworkState.Missing;
-        foreach (var (source, relative) in FrameworkLayout(componentDir))
+        if (!File.Exists(Path.Combine(RecordDir(install), RecordFile))) return FrameworkState.Missing;
+        if (!HasFramework(install) || NeedsLoader(install)) return FrameworkState.Outdated;
+        foreach (var (source, relative) in FrameworkLayout(componentDir).Concat(Layout(componentDir, "Tyrant.Dumper*.dll")))
         {
             var installed = Path.Combine(install.RootDir, relative);
             if (!File.Exists(installed) || HashOf(installed) != HashOf(source)) return FrameworkState.Outdated;
@@ -125,7 +129,7 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
     /// <summary>One-line result of an install, shared by the CLI and the app.</summary>
     public static string InstallSummary(InstallState before, InstallRecord record) => before switch
     {
-        InstallState.Installed => "Updated Tyrant's dumper and framework; they were already installed.",
+        InstallState.Installed => "Updated Tyrant's dumper and framework; they were already installed (MelonLoader too, if it was missing).",
         InstallState.NotInstalled => $"Installed {LoaderName} {Version} and Tyrant's dumper and framework ({record.Files.Count} files added to the game folder).",
         _ => $"Added Tyrant's dumper and framework to your existing {LoaderName}.",
     };
@@ -152,6 +156,17 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
         return File.Exists(Path.Combine(root, "version.dll")) ? InstallState.Conflict : InstallState.NotInstalled;
     }
 
+    /// <summary>The DLL names MelonLoader can start from; players rename version.dll when another tool uses it.</summary>
+    private static readonly string[] LoaderProxies = ["version.dll", "winmm.dll", "winhttp.dll", "dinput8.dll", "dsound.dll", "ddraw.dll", "d3d8.dll", "d3d9.dll", "d3d10.dll", "d3d11.dll", "d3d12.dll", "msacm32.dll", "psapi.dll"];
+
+    /// <summary>Whether installing must bring MelonLoader: a first install, or one whose MelonLoader was removed since (by hand, a reinstalled game, an antivirus).</summary>
+    public static bool NeedsLoader(GameInstall install) => GetState(install) switch
+    {
+        InstallState.NotInstalled => true,
+        InstallState.Installed => !Directory.Exists(Path.Combine(install.RootDir, "MelonLoader")) || !LoaderProxies.Any(f => File.Exists(Path.Combine(install.RootDir, f))),
+        _ => false,
+    };
+
     public static InstallRecord? ReadRecord(GameInstall install)
     {
         var path = Path.Combine(RecordDir(install), RecordFile);
@@ -172,10 +187,11 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
     {
         RefuseWhileRunning(install, "installing");
         var state = GetState(install);
+        var needsLoader = NeedsLoader(install);
         if (state == InstallState.Conflict)
             throw new TyrantException(TyrantErrorCode.ModLoaderConflict,
                 "The game folder has another mod loader (BepInEx) or an unknown version.dll. Remove it before installing MelonLoader.");
-        if (state == InstallState.NotInstalled)
+        if (needsLoader)
         {
             if (loaderZip is null)
                 throw new TyrantException(TyrantErrorCode.DumperInstallFailed, $"The {LoaderName} {Version} archive is needed to install it.");
@@ -208,7 +224,7 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
 
         try
         {
-            if (state == InstallState.NotInstalled)
+            if (needsLoader)
             {
                 using var zip = ZipFile.OpenRead(loaderZip!);
                 var entries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
