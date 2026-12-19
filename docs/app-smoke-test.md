@@ -591,3 +591,12 @@ Needs the game. Steps marked **(game)** start the game.
 187. **(game)** A species or skin whose rig edit turns bones (e.g. a Therizinosaurus with a raised, S-curved neck) looks in the
      Nursery and in the park like the app's model preview: the bends are there, not only the longer bones. The MelonLoader
      log has no "Rig edits are off".
+
+## Sounds on the December 2026 game
+
+188. **(game)** A mod that replaces an animal call (e.g. a species' Social call) plays the new sound in the park, and the
+     MelonLoader log says "Replaced event:/… for <species>". The game's own sound is not heard under it.
+189. **(game)** A replacement for one species only (**Only <species>**) plays for that species and not for others that share
+     the sound; a custom species' own sounds play for it, not for its template.
+190. **(game)** Breathing / body sounds replaced for a species play for that species (they come through AnimalAudioComp).
+191. **(game)** Other game sounds (humans, vehicles, building, ambience) still play normally with a sound mod installed.

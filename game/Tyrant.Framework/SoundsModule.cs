@@ -32,18 +32,29 @@ namespace Tyrant.Framework
             Table = SoundTable.Build(mods, warnings);
             foreach (var warning in warnings) FrameworkMod.Log.Warning(warning);
             if (Table.Count == 0) return;
-            var manager = AccessTools.TypeByName("FMODUnity.RuntimeManager");
-            var guid = AccessTools.TypeByName("FMOD.GUID");
-            var create = manager == null || guid == null ? null : AccessTools.Method(manager, "CreateInstance", new[] { guid });
+            // Every instance is made by FMOD's EventDescription.createInstance(out EventInstance): RuntimeManager.CreateInstance calls it,
+            // and the December 2026 game also calls it directly (its animal sounds and AudioManager.CreateInstance no longer go through
+            // RuntimeManager). The postfix reads the out value as __0: an object[] __args postfix would zero it (HarmonyX).
+            var description = AccessTools.TypeByName("FMOD.Studio.EventDescription");
+            var create = description == null ? null : AccessTools.Method(description, "createInstance");
+            var postfix = nameof(AfterDescriptionCreateInstance);
+            if (create == null || create.GetParameters().Length != 1 || !create.GetParameters()[0].IsOut)
+            {
+                // An FMOD wrapper without it: the older hook (misses instances the game makes without RuntimeManager).
+                var manager = AccessTools.TypeByName("FMODUnity.RuntimeManager");
+                var guid = AccessTools.TypeByName("FMOD.GUID");
+                create = manager == null || guid == null ? null : AccessTools.Method(manager, "CreateInstance", new[] { guid });
+                postfix = nameof(AfterCreateInstance);
+            }
             if (create == null)
             {
-                FrameworkMod.Log.Warning("Sound replacements are off: FMOD's RuntimeManager.CreateInstance(GUID) was not found (a game update?).");
+                FrameworkMod.Log.Warning("Sound replacements are off: FMOD's EventDescription.createInstance was not found (a game update?).");
                 Table = SoundTable.Empty;
                 return;
             }
             try
             {
-                harmony.Patch(create, postfix: new HarmonyMethod(typeof(SoundsModule), nameof(AfterCreateInstance)));
+                harmony.Patch(create, postfix: new HarmonyMethod(typeof(SoundsModule), postfix));
             }
             catch (Exception ex)
             {
@@ -71,21 +82,26 @@ namespace Tyrant.Framework
             }
         }
 
-        /// <summary>Harmony postfix on RuntimeManager.CreateInstance(GUID); __result is the boxed FMOD.Studio.EventInstance.</summary>
-        private static void AfterCreateInstance(object __result)
+        /// <summary>Harmony postfix on EventDescription.createInstance(out EventInstance); __0 is the boxed new FMOD.Studio.EventInstance.</summary>
+        private static void AfterDescriptionCreateInstance(object __0) => Created(__0);
+
+        /// <summary>Harmony postfix on RuntimeManager.CreateInstance(GUID) (older FMOD wrappers); __result is the boxed instance.</summary>
+        private static void AfterCreateInstance(object __result) => Created(__result);
+
+        private static void Created(object? boxed)
         {
-            if (Replacer == null || __result == null) return;
+            if (Replacer == null || boxed == null) return;
             try
             {
-                InstanceHandle ??= AccessTools.Field(__result.GetType(), "handle");
-                var instance = (IntPtr)(InstanceHandle?.GetValue(__result) ?? IntPtr.Zero);
+                InstanceHandle ??= AccessTools.Field(boxed.GetType(), "handle");
+                var instance = (IntPtr)(InstanceHandle?.GetValue(boxed) ?? IntPtr.Zero);
                 if (instance == IntPtr.Zero) return;
                 var path = PathOf(instance);
                 if (path == null || !Table.Mentions(path)) return;
 
                 string? species = null, skin = null;
                 var maturity = 1f;
-                if (Table.NeedsAnimal(path) && (CoreAnimal ?? AnimalPlaying(path)) is { } animal)
+                if (Table.NeedsAnimal(path) && (CoreAnimal ?? AnimalOf(path, instance)) is { } animal)
                 {
                     species = AnimalInfo.Species(animal);
                     skin = AnimalInfo.SkinKey(animal, species);
@@ -162,8 +178,10 @@ namespace Tyrant.Framework
         private static PropertyInfo? CountProperty;
         private static bool AudioManagerRead;
 
-        /// <summary>The animal whose queued sound is being started now: playing, no instance yet, the same event.</summary>
-        private static object? AnimalPlaying(string path)
+        private static readonly List<SoundQueueEntry> Queue = new List<SoundQueueEntry>();
+
+        /// <summary>The animal whose queued sound this new instance is (<see cref="SoundOwners.Match"/>); null when none.</summary>
+        private static object? AnimalOf(string path, IntPtr instance)
         {
             if (!AudioManagerRead)
             {
@@ -184,26 +202,32 @@ namespace Tyrant.Framework
             if (CountProperty == null || ItemsField == null) return null;
             var count = (int)CountProperty.GetValue(list, null);
             if (!(ItemsField.GetValue(list) is Array items)) return null;
+            Queue.Clear();
+            var entries = new List<object?>();
             for (var i = 0; i < count && i < items.Length; i++)
             {
                 var entry = items.GetValue(i);
-                if (entry == null) continue;
+                entries.Add(entry);
+                if (entry == null)
+                {
+                    Queue.Add(new SoundQueueEntry(false, IntPtr.Zero, null));
+                    continue;
+                }
                 var type = entry.GetType();
                 PlayingField ??= AccessTools.Field(type, "isPlaying");
                 InstField ??= AccessTools.Field(type, "eventInst");
                 DataField ??= AccessTools.Field(type, "eventData");
                 AnimalField ??= AccessTools.Field(type, "animal");
                 if (PlayingField == null || InstField == null || DataField == null || AnimalField == null) return null;
-                if (!(PlayingField.GetValue(entry) is bool playing) || !playing) continue;
                 var inst = InstField.GetValue(entry);
                 InstHandleField ??= inst == null ? null : AccessTools.Field(inst.GetType(), "handle");
-                if (inst != null && InstHandleField != null && (IntPtr)InstHandleField.GetValue(inst) != IntPtr.Zero) continue;
+                var handle = inst != null && InstHandleField != null ? (IntPtr)InstHandleField.GetValue(inst) : IntPtr.Zero;
                 var data = DataField.GetValue(entry);
                 AudioEventField ??= data == null ? null : AccessTools.Field(data.GetType(), "AudioEvent");
-                if (data == null || !string.Equals(AudioEventField?.GetValue(data) as string, path, StringComparison.OrdinalIgnoreCase)) continue;
-                return AnimalField.GetValue(entry);
+                Queue.Add(new SoundQueueEntry(PlayingField.GetValue(entry) is true, handle, data == null ? null : AudioEventField?.GetValue(data) as string));
             }
-            return null;
+            var index = SoundOwners.Match(Queue, instance, path);
+            return index < 0 ? null : AnimalField!.GetValue(entries[index]);
         }
 
         private static void Once(string key, string message)
