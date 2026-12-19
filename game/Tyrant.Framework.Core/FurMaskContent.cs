@@ -18,6 +18,16 @@ namespace Tyrant.Framework.Core
             textureName.EndsWith(":fur", StringComparison.Ordinal) || textureName.EndsWith(":infantFur", StringComparison.Ordinal);
 
         /// <summary>
+        /// True for the fur slot texture of the skin an animal wears, or of the starting skin under it. The game gives such a skin
+        /// no fur map of its own (since December 2026 it leaves the map out instead of naming a blank one), so the name tells.
+        /// </summary>
+        public static bool IsFurOf(string textureName, string? skinKey, string? inheritedKey) =>
+            IsSkinFurSlot(textureName) && (Owns(skinKey, textureName) || Owns(inheritedKey, textureName));
+
+        private static bool Owns(string? key, string textureName) =>
+            key != null && textureName.Length > key.Length && textureName[key.Length] == ':' && textureName.StartsWith(key, StringComparison.Ordinal);
+
+        /// <summary>
         /// True when the largest level of <paramref name="data"/> has no red anywhere. DXT1 and DXT5 are judged by each block's
         /// two end colours (every colour in a block lies between them); RGB24, RGBA32 and ARGB32 pixel by pixel. Other formats,
         /// and data shorter than the level, count as fur: Tyrant then keeps the mask, as before.

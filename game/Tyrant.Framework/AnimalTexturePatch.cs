@@ -46,12 +46,13 @@ namespace Tyrant.Framework
             }
         }
 
-        // __args: the original arguments; the first is the animal (the extension method's 'this IAnimal').
-        private static void Postfix(object[] __args)
+        // __0: the animal (the extension method's 'this IAnimal'). Not object[] __args: HarmonyX writes the arguments back after
+        // such a postfix, and the game's 'in' textures are the animal's own, so its current skin data would be undone.
+        private static void Postfix(object __0)
         {
             try
             {
-                var animal = __args.Length > 0 ? __args[0] : null;
+                var animal = __0;
                 if (animal == null) return;
                 ReplaceTextures(animal);
                 if (animal is Component component)

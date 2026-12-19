@@ -35,6 +35,7 @@ namespace Tyrant.Framework
         private const string InfantFurProperty = "_InfantFurMask";
         private const string FuzzProperty = "_FresnelIntensity"; // AnimalShaderData.FresnelIntensityID: only a rim sheen (fur length and coverage come from the masks); the game writes 0 without fur maps
         private const string FurMaskEmpty = "FurMaskEmpty"; // AnimalShaderData.FurMaskEmptyName: the game's blank fur mask
+        private static readonly string[] FurSlots = { "infantFur", "fur" };
         private const string ScaleProperty = "_IridescenceScale";
         private const string PowerProperty = "_IridescencePower";
         private const string BiasProperty = "_IridescenceBias";
@@ -388,7 +389,9 @@ namespace Tyrant.Framework
             if (!_active || animal == null) return keywords;
             try
             {
-                var found = Resolve(animal, MembersOf(animal.GetType()));
+                var members = MembersOf(animal.GetType());
+                if (SkinHasFur(members, animal)) keywords = WithFur(keywords);
+                var found = Resolve(animal, members);
                 if (found == null) return keywords;
                 if (AgeLooks.Shimmers(found.Override.Iridescence, SkinTypeOf(found.Members, animal))) keywords |= ExtraFeatures;
                 if (AgeLooks.NeedsFurVariant(found.Override.Fur)) keywords = WithFur(keywords);
@@ -398,6 +401,25 @@ namespace Tyrant.Framework
                 Failed(ex);
             }
             return keywords;
+        }
+
+        /// <summary>
+        /// True when the added skin the animal wears brings a fur mask with fur in it. The game asks only for its own fur maps, and
+        /// since December 2026 names none where a skin has no fur, so a mod's mask there would never be drawn.
+        /// </summary>
+        private static bool SkinHasFur(Members members, object animal)
+        {
+            var skinData = members.SkinData?.GetValue(animal, null);
+            if (!SkinsModule.TryGet(skinData, out var modId, out var entry, out var directory)) return false;
+            var inherited = SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory);
+            var male = IsMale(members, animal);
+            foreach (var slot in FurSlots)
+            {
+                if (!SlotFile(entry, modId, directory, male, slot, out var texture) && inherited)
+                    SlotFile(baseEntry, baseModId, baseDirectory, male, slot, out texture);
+                if (texture != null && !TextureCache.HasNoFur(texture)) return true;
+            }
+            return false;
         }
 
         /// <summary>The fur variant's keywords (AnimalMaterials.CalculateKeywords with a fur map); unchanged while tessellation is off.</summary>
@@ -465,11 +487,11 @@ namespace Tyrant.Framework
 
         private static int Flag(Type type, string name) => Convert.ToInt32(Enum.Parse(type, name), System.Globalization.CultureInfo.InvariantCulture);
 
-        // __args[0]: the animal (the extension method's 'this IAnimal'). The game returns early, writing nothing, for an animal
+        // __0: the animal (the extension method's 'this IAnimal'); not object[] __args, see AnimalTexturePatch. The game returns early, writing nothing, for an animal
         // that is not visually present: then neither does Tyrant.
-        private static void AfterVariation(object[] __args)
+        private static void AfterVariation(object __0)
         {
-            var animal = __args.Length > 0 ? __args[0] : null;
+            var animal = __0;
             if (!_active || animal == null) return;
             try
             {
@@ -823,9 +845,9 @@ namespace Tyrant.Framework
             var infantGame = o.Fur?.InfantMask?.Game ?? adultGame;
             if (AgeLooks.WritesFurSheen(o.Fur)) SetGameFloat(record, FuzzProperty, FuzzId, 1f, fromHook);
             FurSlot(record, AdultFurProperty, AgeLooks.FurSlot(age, grow, infant: false, adultFur != null, adultGame,
-                growing && GameHasFur(members, animal, record, AdultFurProperty, "adultFurMap")), adultFur);
+                growing && GameHasFur(found, animal, record, AdultFurProperty, "adultFurMap")), adultFur);
             FurSlot(record, InfantFurProperty, AgeLooks.FurSlot(age, grow, infant: true, infantFur != null, infantGame,
-                growing && GameHasFur(members, animal, record, InfantFurProperty, "infantFurMap")), infantFur);
+                growing && GameHasFur(found, animal, record, InfantFurProperty, "infantFurMap")), infantFur);
 
             Restore(record, found.Material, Writing, fromHook);
             // A mask from a game map: its renderers are noted first, so it is never destroyed while one of them shows it.
@@ -1302,11 +1324,12 @@ namespace Tyrant.Framework
         /// starting skin's copy of a furless template's). Grow fur leaves such a mask alone. A mask in the block without a map
         /// is another skin's (the Nursery reuses one animal), so it does not count.
         /// </summary>
-        private static bool GameHasFur(Members members, object animal, Written record, string property, string mapField)
+        private static bool GameHasFur(Resolved found, object animal, Written record, string property, string mapField)
         {
             var texture = Present(GameTexture(record, property));
             if (texture == null || texture.name == FurMaskEmpty || TextureCache.HasNoFur(texture)) return false;
-            var data = members.OwnSkinVariationData?.GetValue(animal, null);
+            if (FurMaskContent.IsFurOf(texture.name, found.SkinKey, found.InheritedKey)) return true; // the worn skin's own PNG
+            var data = found.Members.OwnSkinVariationData?.GetValue(animal, null);
             var field = data == null ? null : FieldOf(data, mapField);
             if (field == null) return true; // the skin data cannot be read: the block alone tells
             var map = field.GetValue(data);
