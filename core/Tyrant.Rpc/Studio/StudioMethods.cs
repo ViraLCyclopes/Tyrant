@@ -70,7 +70,7 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
         {
             var before = ModLoaderInstaller.GetState(install);
             string? zip = null;
-            if (before == InstallState.NotInstalled)
+            if (ModLoaderInstaller.NeedsLoader(install))
             {
                 progress.Report(new JobProgress(0.05, $"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version}"));
                 zip = Options.LoaderZip(ws, ct);

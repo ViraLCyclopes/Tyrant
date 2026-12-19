@@ -73,7 +73,7 @@ describe('ModsView', () => {
     session.workspace = workspaceStatus();
     renderWith(ModsView, session);
 
-    expect(await screen.findByText(/framework in the game is older than this Tyrant/)).toBeInTheDocument();
+    expect(await screen.findByText(/files in the game \(or MelonLoader\) are missing or not the ones this Tyrant brings/)).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Update Tyrant in game' }));
 
     await waitFor(() => expect(rpc.callsTo('dump.install')).toHaveLength(1));

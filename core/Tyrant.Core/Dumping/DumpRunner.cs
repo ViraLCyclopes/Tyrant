@@ -192,7 +192,7 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
     private static string WhatTheLogSays(GameInstall install, DateTime launchedUtc)
     {
         if (!LogIsFrom(install, launchedUtc))
-            return "MelonLoader did not start with the game: a game update, Steam's file check or an antivirus may have removed it. Use Workspace → Uninstall from game, then Install Tyrant in game, and run the data dump again.";
+            return "MelonLoader did not start with the game: a game update, Steam's file check or an antivirus may have removed it. Use Workspace → Update Tyrant in game if it is offered, else Uninstall from game and Install Tyrant in game, then run the data dump again.";
         var lines = LogLines(install);
         var cause = lines.LastOrDefault(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase)) ?? lines.LastOrDefault(l => l.Contains("[Tyrant_Dumper]", StringComparison.Ordinal));
         return (cause is null ? "The data dumper did not start." : $"The game's log says: {cause.Trim()}")

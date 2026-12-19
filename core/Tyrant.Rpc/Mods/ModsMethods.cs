@@ -80,7 +80,7 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
             if (ModLoaderInstaller.FrameworkStatus(install, Options.DumperDir) != FrameworkState.Current)
             {
                 string? zip = null;
-                if (ModLoaderInstaller.GetState(install) == InstallState.NotInstalled)
+                if (ModLoaderInstaller.NeedsLoader(install))
                 {
                     progress.Report(new JobProgress(0.2, $"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version}"));
                     zip = Options.LoaderZip(ws, ct);
