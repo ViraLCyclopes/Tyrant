@@ -563,3 +563,20 @@ Needs the game. Steps marked **(game)** start the game.
 173. CLI: `tyrant mod skin-order <MOD> <SPECIES-ID>` lists the same order as the app, and `tyrant mod set-skin-order <MOD> <SPECIES-ID> <SKIN>...`
      changes it; the app's Skins list shows the change after a reload.
 174. **(game)** With a mod that adds skins and a species installed, **Run data dump**: MelonLoader's log says the framework applies no mods this time, and `<workspace>\data` has no `tyrant.*` species and no "(skin from a removed mod)" skin. Start the game normally afterwards: the mod is back.
+
+## Lighting (translucency and fur sheen)
+
+175. Make a fresh data dump (Workspace → **Run data dump**) on the updated game. A species' **Species materials** page shows a
+     **Lighting** card with the game's presets in **Start from**, and the slot line (e.g. "this mod uses 0 · the game 7 · 8 free").
+176. With an old dump (before the update) the card says to run a new data dump, and the sliders still work.
+177. **(game)** Species materials → Lighting → Start from **Preset: Skin**, Translucency 0.8, colour orange → Install. In game, an
+     animal of that species against a low sun shows orange light through thin parts.
+178. **(game)** A mod skin of that species on **Same as species** looks the same; on its own values it differs.
+179. **(game)** Look editor on an animal → **Lighting** tab: **This animal** is greyed (its reason shows); on **Whole skin** drag
+     Translucency back and forth 20 times. The animals of that skin change as you drag, and the MelonLoader log has no "No free
+     animal lighting profile slot". **Save**, restart the game: the look is kept.
+180. **(game)** Reset on the Lighting tab puts the saved look back on every animal of the skin.
+181. **(game)** The MelonLoader log has one "Lighting slots: N of 15 in use" line after loading.
+182. **(game)** A vanilla Triceratops looks as before when no mod sets its lighting.
+183. CLI: `tyrant mod lighting <MOD> --species <ID> --translucency 0.5` then `tyrant mod lighting <MOD> --species <ID>` prints the
+     block; `--presets` lists the game's presets; the app shows the change after a reload.
