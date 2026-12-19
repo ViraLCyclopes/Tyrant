@@ -203,7 +203,7 @@ public sealed partial class ModsMethods
     private static int Count(MaterialProperty x) => x.Components == 3 ? 3 : 4;
 
     private static ModMaterialProperty Property(MaterialProperty x, string? inherited, string source) =>
-        new(x.Key, x.Group, x.Label, x.Kind.ToString().ToLowerInvariant(), x.Min, x.Max, inherited, source, x.Components);
+        new(x.Key, x.Group, x.Label, x.Kind.ToString().ToLowerInvariant(), x.Min, x.Max, inherited, source, x.Components, x.Removed);
 
     private static IReadOnlyList<ModVanillaSkinMaterialsDto>? VanillaSkinMaterialsOf(ModManifest m)
     {

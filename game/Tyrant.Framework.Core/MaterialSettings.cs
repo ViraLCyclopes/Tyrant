@@ -32,6 +32,9 @@ namespace Tyrant.Framework.Core
 
         /// <summary>How many numbers a vector holds, 0 for the other kinds; 2 lets 2 to 4 through, 3 means exactly 3.</summary>
         public int Components { get; init; }
+
+        /// <summary>The game's shader no longer has it (December 2026): mods that set it still load, but it does nothing.</summary>
+        public bool Removed { get; init; }
     }
 
     /// <summary>The shader properties Tyrant lets a mod change (types and ranges from the decoded animal shader).</summary>
@@ -47,9 +50,9 @@ namespace Tyrant.Framework.Core
             new MaterialProperty("_DetailScale", "Detail", "Detail tiling", MaterialValueKind.Vector, -100, 100) { Components = 2 },
             Number("_MicroBumpStr", "Detail", "Micro bump strength", 0, 1),
             Number("_MicroBumpMaskedScale", "Detail", "Micro bump (masked) scale", 0, 1),
-            Number("_RimIntensity", "Rim / fresnel", "Rim light", 0, 10),
-            new MaterialProperty("_FresnelColor", "Rim / fresnel", "Rim colour", MaterialValueKind.Color, 0, 0),
-            Number("_FresnelPower", "Rim / fresnel", "Rim falloff", 0, 10),
+            new MaterialProperty("_RimIntensity", "Rim / fresnel", "Rim light", MaterialValueKind.Number, 0, 10) { Removed = true },
+            new MaterialProperty("_FresnelColor", "Rim / fresnel", "Rim colour", MaterialValueKind.Color, 0, 0) { Removed = true },
+            new MaterialProperty("_FresnelPower", "Rim / fresnel", "Rim falloff", MaterialValueKind.Number, 0, 10) { Removed = true },
             Number("_EyeEmission", "Eyes", "Eye glow", 0, 1),
             Number("_EyeSmoothness", "Eyes", "Eye smoothness", 0, 1),
             Number("_EyeSpecularity", "Eyes", "Eye specularity", 0, 1),

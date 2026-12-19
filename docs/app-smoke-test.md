@@ -619,3 +619,5 @@ Needs the game. Steps marked **(game)** start the game.
      Grow fur off; with Grow fur on, the fur still follows the mask instead of covering the whole body.
 199. **(game, ask first)** During **Run data dump** the status line goes from "Waiting for Steam to start the game" through MelonLoader
      and "the game to load its data" to "the data to be written", and the dump arrives as before.
+200. **(game, ask first)** **Grow fur** on Diictodon, Diplocaulus or Tiktaalik shows fur, and a healthy animal shows no wounds or
+     illness marks. A skin's **Material** page lists no **Rim / fresnel** group unless the mod already sets one.

@@ -127,4 +127,13 @@ public class AgeLooksTests
         Assert.False(AgeLooks.NeedsFurVariant(new FurMasks { Mask = new MaskSource { File = "m.png" } }));
         Assert.False(AgeLooks.NeedsFurVariant(null));
     }
+
+    [Theory]
+    [InlineData(true, false, true)] // Diictodon, Diplocaulus, Tiktaalik: the shader has no fur without it
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void The_fur_variant_exists_only_with_afflictions_on(bool fur, bool afflictions, bool turnOn)
+    {
+        Assert.Equal(turnOn, FurMasking.NeedsAfflictions(fur, afflictions));
+    }
 }

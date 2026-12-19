@@ -262,4 +262,11 @@ public class MaterialSettingsTests
         Assert.Contains(expected, Assert.Single(problems));
         Assert.Null(manifest.Skins[0].Materials);
     }
+
+    [Fact]
+    public void The_rim_settings_the_game_removed_still_load_and_are_marked()
+    {
+        Assert.Equal(new[] { "_RimIntensity", "_FresnelColor", "_FresnelPower" }, MaterialProperties.All.Where(p => p.Removed).Select(p => p.Key));
+        Assert.False(MaterialProperties.Find("_Smoothness")!.Removed);
+    }
 }

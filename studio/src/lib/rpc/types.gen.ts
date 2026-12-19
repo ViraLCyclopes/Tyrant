@@ -776,6 +776,7 @@ export interface ModMaterialProperty {
   inherited: string | null;
   source: string;
   components?: number;
+  removed?: boolean;
 }
 
 export interface ModModelDto {

@@ -173,7 +173,7 @@ name get `-2`, `-3`. The owner comes from the file, not the folder name:
         "mask": { "from": "extra", "channel": "g", "invert": false },
         "scale": -0.25, "power": -0.3, "bias": 1.3
       },
-      "settings": { "_Smoothness": 0.55, "_RimIntensity": 0.2, "_FresnelColor": "#40c0ff", "_Droopage": 0.6, "_DroopDirection": [0, -1, 0] },
+      "settings": { "_Smoothness": 0.55, "_Droopage": 0.6, "_DroopDirection": [0, -1, 0] },
       "fur": { "mask": "materials/vanilla-skins/Titanoboa-Alt 1/fur-mask.png" }
     }
   }
@@ -198,7 +198,7 @@ name get `-2`, `-3`. The owner comes from the file, not the folder name:
 | `iridescence.tiling`, `iridescence.offset` | `[x, y]`, beside `mask`: repeat and shift the mask. |
 | `iridescence.scale`, `power`, `bias` | −10 to 10. Shape the strength across the viewing angle (edge falloff, falloff curve, brightness offset). |
 | `fur.mask`, `fur.infantMask` | The fur mask of adults and of babies: a PNG in the mod (`"materials/skins/rainbow/fur-mask.png"`). Paint the **red channel**: it scales the fur length per area (black = no fur, grey = shorter, white = the full `_Length`); green, blue and alpha are ignored. The shader blends the baby mask into the adult one as the animal grows. Vanilla masks are dark: their red tops out at about 0.1–0.6. `"game"`: the game's own per-animal mask, over a lower level's. Left out: the lower level's, else the game's (a baby mask left out uses the adult one). One file serves both sexes. PNG files or `"game"` only: no `everywhere`, no `from`. |
-| `fur.grow` | `true` grows fur on skins the game gives none (Ouranosaurus, Allosaurus Anax, …): the game's fur shader variant, the fur sheen of a furry skin, and, where no level sets a fur mask and the game has none, fur on the whole body (a `"game"` fur mask keeps the game's). On a furless species Tyrant also switches its material to read fur masks (see **Growing fur**). `false` means this level does not force fur over a lower one that does; it never takes away fur the game has. Left out: the levels below decide. Works on skins, vanilla skins, species and per-animal looks. |
+| `fur.grow` | `true` grows fur on skins the game gives none (Ouranosaurus, Allosaurus Anax, …): the game's fur shader variant and, where no level sets a fur mask and the game has none, fur on the whole body (a `"game"` fur mask keeps the game's). On a furless species Tyrant also switches its material to read fur masks (see **Growing fur**). `false` means this level does not force fur over a lower one that does; it never takes away fur the game has. Left out: the levels below decide. Works on skins, vanilla skins, species and per-animal looks. |
 | `fur.age` | Which ages wear fur: `"babies"`, `"adults"` or `"both"`. It works through the two masks, as the game does: Acrocanthosaurus' baby fluff goes as it grows because its adult mask is the game's all-black `FurMaskEmpty`. An age without fur gets an all-black mask (Tyrant's own, over any mask a level sets for it): `babies` blackens the adult mask, `adults` the baby one. An age with fur keeps its mask (a level's `fur.mask` / `fur.infantMask`, else the game's fur map), and one with none gets fur on the whole body as **Grow fur** gives it; `both` keeps or grows both. It also gives the fur shader variant, the fur sheen of a furry skin, and in the editors a starting `_Length`. Left out: the levels below decide, else the game's fur maps. Droop still follows the game (baby droop to adult droop, or `_DroopDirection`). Works at every level. |
 | `settings` | Animal shader values, below. |
 
@@ -268,9 +268,9 @@ materials**; the CLI takes `--species` with `--vanilla-skin`.
 | `_DetailScale` | Detail · Detail tiling | 2–4 numbers, each −100–100 |
 | `_MicroBumpStr` | Detail · Micro bump strength | 0–1 |
 | `_MicroBumpMaskedScale` | Detail · Micro bump (masked) scale | 0–1 |
-| `_RimIntensity` | Rim / fresnel · Rim light | 0–10 |
-| `_FresnelColor` | Rim / fresnel · Rim colour | a colour, `#rrggbb` |
-| `_FresnelPower` | Rim / fresnel · Rim falloff | 0–10 |
+| `_RimIntensity` | Rim / fresnel · Rim light (does nothing since the December 2026 game update; still accepted) | 0–10 |
+| `_FresnelColor` | Rim / fresnel · Rim colour (does nothing since that update) | a colour, `#rrggbb` |
+| `_FresnelPower` | Rim / fresnel · Rim falloff (does nothing since that update) | 0–10 |
 | `_EyeEmission` | Eyes · Eye glow | 0–1 |
 | `_EyeSmoothness` | Eyes · Eye smoothness | 0–1 |
 | `_EyeSpecularity` | Eyes · Eye specularity | 0–1 |

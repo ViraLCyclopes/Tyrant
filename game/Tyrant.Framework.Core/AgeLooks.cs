@@ -101,6 +101,20 @@ namespace Tyrant.Framework.Core
         /// </summary>
         public static bool NeedsTextureMasking(bool tessellationFur, bool maskingNone) => tessellationFur && maskingNone;
 
+        public const string Afflictions = "_AFFLICTIONS_ON";
+
+        /// <summary>
+        /// The severities a material without afflictions leaves at 1, unread: they go to 0 when afflictions are turned on, so a
+        /// healthy animal shows no wounds or illness. The game writes the real ones per animal over the material's.
+        /// </summary>
+        public static readonly string[] AfflictionSeverities = { "_WoundsSeverity", "_IllnessSeverity" };
+
+        /// <summary>
+        /// True when a fur variant must also turn afflictions on: since December 2026 the game's shader has fur only together with
+        /// them, and a few furless species' materials (Diictodon, Diplocaulus, Tiktaalik) leave them off.
+        /// </summary>
+        public static bool NeedsAfflictions(bool tessellationFur, bool afflictions) => tessellationFur && !afflictions;
+
         /// <summary>The strand noise tiling to write over a furless template's 1, 1; null keeps the material's own.</summary>
         public static (float X, float Y)? DispScale(float x, float y) =>
             x == 1 && y == 1 ? (DefaultDispScale, DefaultDispScale) : ((float, float)?)null;

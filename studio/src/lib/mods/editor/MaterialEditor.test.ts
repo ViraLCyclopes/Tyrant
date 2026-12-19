@@ -471,4 +471,16 @@ describe('MaterialEditor', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Remove fur mask' }));
     await waitFor(() => expect(rpc.callsTo('mods.setMaterialFile')[1]?.params).toMatchObject({ part: 'furMask', png: null }));
   });
+
+  it('shows a setting the game removed only where the mod sets it, and says it does nothing', async () => {
+    const properties = info().properties.map((p) => (p.key === '_FresnelColor' ? { ...p, removed: true } : p));
+    const { view } = await setup({ infoOver: { properties } });
+    expect(screen.queryByText('Rim / fresnel')).toBeNull();
+    view.unmount();
+
+    await setup({ infoOver: { properties }, materialsJson: '{"Titanoboa":{"settings":{"_FresnelColor":"#40c0ff"}}}' });
+    expect(screen.getByText('Rim / fresnel')).toBeInTheDocument();
+    expect(screen.getByText(/does nothing since the December 2026 game update/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset Rim colour' })).toBeEnabled();
+  });
 });

@@ -267,7 +267,14 @@ namespace Tyrant.Framework
             if (!_active || __args.Length < 1 || !(__args[0] is Material material) || material == null) return;
             try
             {
-                if (!FurMasking.NeedsTextureMasking(material.IsKeywordEnabled("_FEATURETESSELLATION_FUR"), material.IsKeywordEnabled(FurMasking.None))) return;
+                var fur = material.IsKeywordEnabled("_FEATURETESSELLATION_FUR");
+                if (FurMasking.NeedsAfflictions(fur, material.IsKeywordEnabled(FurMasking.Afflictions)))
+                {
+                    foreach (var severity in FurMasking.AfflictionSeverities)
+                        if (material.HasProperty(severity)) material.SetFloat(severity, 0);
+                    material.EnableKeyword(FurMasking.Afflictions);
+                }
+                if (!FurMasking.NeedsTextureMasking(fur, material.IsKeywordEnabled(FurMasking.None))) return;
                 material.DisableKeyword(FurMasking.None);
                 material.DisableKeyword(FurMasking.VertexColor);
                 material.EnableKeyword(FurMasking.Texture);

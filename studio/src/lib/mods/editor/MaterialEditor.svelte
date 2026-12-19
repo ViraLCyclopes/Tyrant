@@ -29,7 +29,8 @@
   const shown = $derived(live ?? model);
   const groups = $derived.by(() => {
     const map = new Map<string, ModMaterialProperty[]>();
-    for (const p of info?.properties ?? []) map.set(p.group, [...(map.get(p.group) ?? []), p]);
+    // A setting the game removed shows only where this level still sets it, so it can be taken out.
+    for (const p of info?.properties ?? []) if (!p.removed || shown?.settings[p.key] !== undefined) map.set(p.group, [...(map.get(p.group) ?? []), p]);
     return [...map];
   });
 
@@ -300,6 +301,7 @@
         {#each rows as p (p.key)}
           {@const own = shown.settings[p.key]}
           {@const below = inheritedOf(p)}
+          {#if p.removed}<p class="hint">{p.label} does nothing since the December 2026 game update, which removed it; ✕ takes it out. For a fur sheen, use the Lighting card.</p>{/if}
           <div class="setting" role="group" aria-label={p.label}>
             <span class="label">{p.label}</span>
             <span class="inherited">{shownValue(below)}{#if below !== null}<span class="from"> from {p.source}</span>{/if}</span>
