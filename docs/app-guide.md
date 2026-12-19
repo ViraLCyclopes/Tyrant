@@ -54,7 +54,9 @@ The game folder, your workspace and its outputs.
   **Update Tyrant in game**. **Save framework zip…** saves the framework for players without Tyrant.
   CLI: `tyrant game status|install|update|uninstall|package-framework`.
   After a game update the first start can take minutes; leave the game open until it closes by itself. If no dump comes,
-  the error says why: the game closed, it never started (look at Steam), or MelonLoader is gone.
+  the error says why: the game closed, it never started (look at Steam), MelonLoader is gone, or it did
+  not load Tyrant's dumper. Until then the status line says what it waits for: Steam, MelonLoader, the game's data or the
+  finished dump.
 - **Updates:** Tyrant checks GitHub for a new version once a day (**Edit → Preferences → Check for updates when Tyrant
   starts**). A banner offers **Update now** (downloads, checks the signature, installs and restarts; it waits while a job
   runs), **What's new** (the release page) or **Later**. **Help → Check for updates** checks any time. CLI: `tyrant update check`.

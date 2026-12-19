@@ -306,7 +306,7 @@ public class DumpRunnerTests
     private static TyrantException Fails(GameInstall install, IGameLauncher launcher, TimeSpan timeout, TimeSpan? start = null) =>
         Assert.Throws<TyrantException>(() => new DumpRunner(launcher)
             {
-                PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.FromMilliseconds(50), LoaderTimeout = TimeSpan.FromMilliseconds(300), StartTimeout = start ?? TimeSpan.FromMinutes(5),
+                PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.FromMilliseconds(50), LoaderTimeout = TimeSpan.FromMilliseconds(300), DumperTimeout = TimeSpan.FromMilliseconds(600), StartTimeout = start ?? TimeSpan.FromMinutes(5),
             }
             .Run(install, Workspace.Create(TempDir(), install), timeout, null, CancellationToken.None));
 
@@ -440,5 +440,47 @@ public class DumpRunnerTests
         Assert.Equal(FixAction.InstallDumper, ex.Fix);
         Assert.Contains("MelonLoader", ex.Message);
         Assert.Null(launcher.Request);
+    }
+
+    [Fact]
+    public void Melonloader_without_the_dumper_is_not_waited_for()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var launcher = new ClosingGame(int.MaxValue, i => WriteLog(i,
+            "[1] MelonLoader v0.6.1 Open-Beta\n[2] [ERROR] Failed to load Melon Assembly from 'Mods/Tyrant.Dumper.dll'\n[3] [ERROR] [Other_Mod] something else\n"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var ex = Fails(install, launcher, TimeSpan.FromSeconds(60));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20));
+        Assert.Equal(TyrantErrorCode.DumpFailed, ex.Code);
+        var firstLine = ex.Message.Split('\n')[0];
+        Assert.Contains("did not load Tyrant's data dumper", firstLine);
+        Assert.Contains("v0.6.1", firstLine); // a MelonLoader of the player's own can be too old
+        Assert.Contains("Failed to load Melon Assembly", firstLine); // the dumper's error, not the other mod's
+    }
+
+    [Fact]
+    public void A_dumper_that_is_still_at_work_is_waited_for()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var launcher = new ClosingGame(int.MaxValue, i => WriteLog(i, "[1] MelonLoader v0.7.3 Open-Beta\n[2] [Tyrant_Dumper] Dump requested (x) -> y\n"));
+
+        var ex = Fails(install, launcher, TimeSpan.FromSeconds(2));
+
+        Assert.Equal(TyrantErrorCode.DumpTimeout, ex.Code); // the whole timeout, not the dumper's
+    }
+
+    [Theory]
+    [InlineData(false, null, "Steam to start the game")]
+    [InlineData(true, null, "MelonLoader to start")]
+    [InlineData(true, "[1] MelonLoader v0.7.3 Open-Beta\n", "MelonLoader to load the mods")]
+    [InlineData(true, "[1] Tyrant Dumper v1.1.1\n[2] [Tyrant_Dumper] Dump requested (x) -> y\n", "the game to load its data")]
+    [InlineData(true, "[2] [Tyrant_Dumper] Dump requested (x) -> y\n[3] [Tyrant_Dumper] Game databases found; waiting 5 s\n", "the data to be written")]
+    public void The_progress_text_says_what_is_being_waited_for(bool running, string? log, string stage)
+    {
+        Assert.Equal(stage, DumpRunner.WaitingFor(running, log?.Split('\n')));
     }
 }
