@@ -28,7 +28,7 @@ public sealed record GamePackageFrameworkResult(string Path);
 
 public sealed record DumperUninstallResult(bool RemovedLoader, string Message);
 
-public sealed record DumpRunParams(int TimeoutSeconds = 300);
+public sealed record DumpRunParams(int TimeoutSeconds = 900);
 
 public sealed record DumpRunResult(int Objects, int Types, int Languages, IReadOnlyList<string> Errors);
 

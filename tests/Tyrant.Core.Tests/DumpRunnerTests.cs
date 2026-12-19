@@ -280,4 +280,133 @@ public class DumpRunnerTests
         Assert.True(File.Exists(Path.Combine(ws.DataDir, "previous.txt")));
         Assert.DoesNotContain(LeftoverDumpFolders(ws), n => n.StartsWith("data.old-", StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>A game that runs for a number of polls after the launch and then closes; onLaunch plays what it does.</summary>
+    private sealed class ClosingGame(int polls, Action<GameInstall>? onLaunch = null) : IGameLauncher
+    {
+        private int _left = -1;
+
+        public bool IsRunning(GameInstall install) => _left > 0 && _left-- > 0;
+
+        public void Launch(GameInstall install)
+        {
+            _left = polls;
+            onLaunch?.Invoke(install);
+        }
+    }
+
+    private static void WriteLog(GameInstall install, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ModLoaderInstaller.LogPath(install))!);
+        File.WriteAllText(ModLoaderInstaller.LogPath(install), text);
+    }
+
+    private static TyrantException Fails(GameInstall install, IGameLauncher launcher, TimeSpan timeout, TimeSpan? start = null) =>
+        Assert.Throws<TyrantException>(() => new DumpRunner(launcher)
+            {
+                PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.FromMilliseconds(50), StartTimeout = start ?? TimeSpan.FromMinutes(5),
+            }
+            .Run(install, Workspace.Create(TempDir(), install), timeout, null, CancellationToken.None));
+
+    [Fact]
+    public void A_game_that_closes_without_a_dump_fails_at_once_and_says_why()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var launcher = new ClosingGame(3, i => WriteLog(i,
+            "[09:54:55.068] Tyrant Framework v0.2.2\n[09:55:01.000] [Tyrant_Dumper] Game databases found; waiting 5 s for localization.\n"
+            + "[09:55:10.000] [ERROR] [Tyrant_Dumper] Could not write the dump: System.IO.IOException: Disk full\n  at System.IO.File.WriteAllText\n"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var ex = Fails(install, launcher, TimeSpan.FromSeconds(30));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15));
+        Assert.Equal(TyrantErrorCode.DumpFailed, ex.Code);
+        var firstLine = ex.Message.Split('\n')[0]; // all the status line has room for
+        Assert.Contains("closed before", firstLine);
+        Assert.Contains("Disk full", firstLine);
+    }
+
+    [Fact]
+    public void Without_an_error_the_message_names_the_dumpers_last_step()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+
+        var ex = Fails(install, new ClosingGame(3, i => WriteLog(i, "[1] [Tyrant_Dumper] Dump requested (x) -> y\n[2] something else\n")), TimeSpan.FromSeconds(30));
+
+        Assert.Contains("Dump requested", ex.Message.Split('\n')[0]);
+    }
+
+    [Fact]
+    public void A_dump_written_just_before_the_game_closes_still_counts()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var ws = Workspace.Create(TempDir(), install);
+
+        var manifest = new DumpRunner(new ClosingGame(1, i => new FakePluginLauncher(2).Launch(i))) { PollInterval = TimeSpan.FromMilliseconds(10), ExitGrace = TimeSpan.Zero }
+            .Run(install, ws, TimeSpan.FromSeconds(5), null, CancellationToken.None);
+
+        Assert.Equal(2, manifest.Counts["PrehistoricKingdom.AnimalData"]);
+    }
+
+    [Fact]
+    public void A_game_that_never_starts_is_reported_before_the_whole_timeout()
+    {
+        using var game = new FakeGame();
+        var ex = Fails(Installed(game), new SilentLauncher(), TimeSpan.FromMinutes(5), start: TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(TyrantErrorCode.DumpTimeout, ex.Code);
+        Assert.Contains("did not start", ex.Message);
+        Assert.Contains("Steam", ex.Message);
+    }
+
+    [Fact]
+    public void A_log_from_an_earlier_start_is_not_shown_as_this_ones()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        WriteLog(install, "[ERROR] an old problem\n");
+        File.SetLastWriteTimeUtc(ModLoaderInstaller.LogPath(install), DateTime.UtcNow.AddDays(-2));
+
+        var ex = Fails(install, new ClosingGame(3), TimeSpan.FromSeconds(30));
+
+        Assert.DoesNotContain("an old problem", ex.Message);
+        Assert.Contains("MelonLoader did not start", ex.Message);
+    }
+
+    [Fact]
+    public void The_dumper_gives_up_before_tyrant_does_so_its_reason_arrives()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var ws = Workspace.Create(TempDir(), install);
+        using var cts = new CancellationTokenSource();
+        string? request = null;
+        var launcher = new ClosingGame(1, i => { request = File.ReadAllText(DumpRunner.RequestPath(i)); cts.Cancel(); });
+
+        Assert.ThrowsAny<OperationCanceledException>(() => new DumpRunner(launcher).Run(install, ws, DumpRunner.DefaultTimeout, null, cts.Token));
+
+        Assert.Equal(DumpRunner.DefaultTimeout.TotalSeconds - 60, JsonDocument.Parse(request!).RootElement.GetProperty("timeoutSeconds").GetDouble());
+    }
+
+    [Fact]
+    public void A_dumper_that_could_not_write_its_dump_reports_the_reason()
+    {
+        using var game = new FakeGame();
+        var install = Installed(game);
+        var launcher = new ClosingGame(1000, i =>
+        {
+            var request = JsonDocument.Parse(File.ReadAllText(DumpRunner.RequestPath(i))).RootElement;
+            var manifest = new DumpManifest { RequestId = request.GetProperty("requestId").GetString()!, BuildGuid = "b" };
+            manifest.Counts["PrehistoricKingdom.AnimalData"] = 3; // some objects were written before it failed
+            DumpWriter.WriteFailure(request.GetProperty("outputDir").GetString()!, manifest, "Could not write the dump: Disk full");
+        });
+
+        var ex = Fails(install, launcher, TimeSpan.FromSeconds(30));
+
+        Assert.Equal(TyrantErrorCode.DumpFailed, ex.Code);
+        Assert.Contains("Disk full", ex.Message);
+    }
 }
