@@ -24,6 +24,7 @@ export type EditMethod =
   | 'mods.setSkinOrder'
   | 'mods.setColors'
   | 'mods.setMaterials'
+  | 'mods.setLighting'
   | 'mods.setMaterialFile'
   | 'mods.setSkinFile'
   | 'mods.copyBaseFile'

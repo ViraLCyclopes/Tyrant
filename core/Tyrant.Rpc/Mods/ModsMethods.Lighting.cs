@@ -21,7 +21,7 @@ public sealed partial class ModsMethods
         var mod = ModProject.Open(ws, p.Id);
         var owner = LightingOwner(p.Skin, p.Species, p.VanillaSkin);
         var catalog = LightingCatalog.Load(ws);
-        var presets = catalog.Presets.Select(x => new ModLightingPresetDto(x.Asset, x.Name, ValuesJson(x.Values))).ToList();
+        var presets = catalog.Presets.Select(x => new ModLightingPresetDto(x.Asset, x.Name, ValuesJson(x.Values), x.UsedBy)).ToList();
 
         // What applies under this owner: for a skin its species' (this mod's block, else the game's), for a species the game's.
         var speciesId = owner.Kind == MaterialOwnerKind.Skin ? mod.Skin(owner.SkinId!).Species : owner.Species!;

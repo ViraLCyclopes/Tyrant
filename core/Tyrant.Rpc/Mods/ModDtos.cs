@@ -174,8 +174,8 @@ public sealed record ModSetLightingParams(string Id, string Revision, string? Sk
 
 public sealed record ModLightingInfoParams(string Id, string? Skin = null, string? Species = null, string? VanillaSkin = null);
 
-/// <summary>A game lighting profile: its asset name, plain name and its six values as a lighting block.</summary>
-public sealed record ModLightingPresetDto(string Asset, string Name, string ValuesJson);
+/// <summary>A game lighting profile: its asset name, plain name, its six values as a lighting block, and the species whose own profile it is.</summary>
+public sealed record ModLightingPresetDto(string Asset, string Name, string ValuesJson, IReadOnlyList<string> UsedBy);
 
 /// <summary>
 /// What the Lighting panel needs: the game's presets, what applies under this owner (InheritedValuesJson null: no profile;

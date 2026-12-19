@@ -708,6 +708,7 @@ export interface ModLightingPresetDto {
   asset: string;
   name: string;
   valuesJson: string;
+  usedBy: string[];
 }
 
 export interface ModLooksChangeDto {
