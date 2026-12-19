@@ -80,6 +80,27 @@ public class SpeciesBehaviourTests
     }
 
     [Fact]
+    public void Validate_accepts_rules_and_profiles_added_by_the_december_2026_game_update()
+    {
+        SpeciesBehaviours.Validate(new SpeciesBehaviour
+        {
+            StartFrom = "CombatProfile_PredatorCrocodile",
+            Rules = ["Aggression_DefendFamilyKinAttacker", "Aggression_DefendFamilyNearbyThreat", "Aggression_DefendFamilyChaseOffKin", "Aggression_VehicleAggression"],
+        }, "ingenrex");
+        SpeciesBehaviours.Validate(new SpeciesBehaviour { StartFrom = "CombatProfile_PredatorBigCat", Rules = [] }, "ingenrex");
+    }
+
+    [Fact]
+    public void Order_puts_new_family_rules_where_the_game_profiles_have_them()
+    {
+        var start = new[] { "Aggression_Predation", "Aggression_NestDefenseAggressive", "Aggression_DefendWithFamily", "Aggression_FightOtherSpecies" };
+        var wanted = start.Concat(new[] { "Aggression_DefendFamilyKinAttacker", "Aggression_DefendFamilyChaseOffKin" }).ToList();
+        Assert.Equal(
+            new[] { "Aggression_Predation", "Aggression_NestDefenseAggressive", "Aggression_DefendFamilyKinAttacker", "Aggression_DefendWithFamily", "Aggression_DefendFamilyChaseOffKin", "Aggression_FightOtherSpecies" },
+            SpeciesBehaviours.Order(start, wanted).Select(s => s.Rule));
+    }
+
+    [Fact]
     public void Resolve_accepts_asset_short_and_plain_names()
     {
         Assert.Equal("CombatProfile_PredatorApex", SpeciesBehaviours.ResolveProfile("predatorapex"));
@@ -91,14 +112,14 @@ public class SpeciesBehaviourTests
     }
 
     [Fact]
-    public void Lists_have_22_profiles_and_23_rules_without_duplicates()
+    public void Lists_have_24_profiles_and_27_rules_without_duplicates()
     {
-        Assert.Equal(22, SpeciesBehaviours.Profiles.Count);
-        Assert.Equal(23, SpeciesBehaviours.Rules.Count);
-        Assert.Equal(22, SpeciesBehaviours.Profiles.Select(p => p.Asset).Distinct().Count());
-        Assert.Equal(22, SpeciesBehaviours.Profiles.Select(p => p.Name).Distinct().Count());
-        Assert.Equal(23, SpeciesBehaviours.Rules.Select(r => r.Asset).Distinct().Count());
-        Assert.Equal(23, SpeciesBehaviours.Rules.Select(r => r.Name).Distinct().Count());
+        Assert.Equal(24, SpeciesBehaviours.Profiles.Count);
+        Assert.Equal(27, SpeciesBehaviours.Rules.Count);
+        Assert.Equal(24, SpeciesBehaviours.Profiles.Select(p => p.Asset).Distinct().Count());
+        Assert.Equal(24, SpeciesBehaviours.Profiles.Select(p => p.Name).Distinct().Count());
+        Assert.Equal(27, SpeciesBehaviours.Rules.Select(r => r.Asset).Distinct().Count());
+        Assert.Equal(27, SpeciesBehaviours.Rules.Select(r => r.Name).Distinct().Count());
     }
 
     [Fact]
