@@ -585,3 +585,9 @@ Needs the game. Steps marked **(game)** start the game.
 185. **(game)** Change iridescence, open the **Lighting** tab and press **Reset**: the iridescence change goes away too, and the
      MelonLoader log's slot count did not go up.
 186. **(game)** On a vivarium species: set lighting in the look editor, **Save**, restart the game: it is kept.
+
+## Rig edits on the December 2026 game
+
+187. **(game)** A species or skin whose rig edit turns bones (e.g. a Therizinosaurus with a raised, S-curved neck) looks in the
+     Nursery and in the park like the app's model preview: the bends are there, not only the longer bones. The MelonLoader
+     log has no "Rig edits are off".
