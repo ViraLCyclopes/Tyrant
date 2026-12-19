@@ -283,8 +283,8 @@ public sealed record ModSetMaterialFileParams(string Id, string Revision, string
 
 public sealed record ModMaterialInfoParams(string Id, string? Skin = null, string? Species = null, string? VanillaSkin = null);
 
-/// <summary>Kind is number|color|vector; Components is how many numbers a vector holds (2 lets 2 to 4 through, 3 means exactly 3; 0 for the other kinds); Inherited is the JSON text of the value below the edited layer; Source is game|species|starting skin|default.</summary>
-public sealed record ModMaterialProperty(string Key, string Group, string Label, string Kind, float Min, float Max, string? Inherited, string Source, int Components = 0);
+/// <summary>Kind is number|color|vector; Components is how many numbers a vector holds (2 lets 2 to 4 through, 3 means exactly 3; 0 for the other kinds); Inherited is the JSON text of the value below the edited layer; Source is game|species|starting skin|default; Removed: the game no longer has this setting, so it does nothing.</summary>
+public sealed record ModMaterialProperty(string Key, string Group, string Label, string Kind, float Min, float Max, string? Inherited, string Source, int Components = 0, bool Removed = false);
 
 /// <summary>
 /// GameIridescence: a skin's vanilla base skin's own iridescence strength in the game (0 when it has none; the stronger sex), the
