@@ -33,6 +33,25 @@ namespace Tyrant.Framework
         private static readonly Dictionary<int, Component> Users = new Dictionary<int, Component>();
         private static readonly List<int> Gone = new List<int>();
         private static float _nextSweep;
+        private static int _notedLimit;
+
+        /// <summary>
+        /// How many of a mod texture's largest levels the game's texture quality leaves out (<see cref="TextureLimit"/>): Unity
+        /// applies that setting to the game's own textures but not to one made by a script. Read at each load, so a texture
+        /// loaded before the player changed the setting keeps its size until it is loaded again.
+        /// </summary>
+        public static int LevelsToSkip(int width, int height, int mipCount, bool blocks)
+        {
+            var limit = QualitySettings.globalTextureMipmapLimit;
+            if (limit != _notedLimit)
+            {
+                _notedLimit = limit;
+                FrameworkMod.Log.Msg(limit > 0
+                    ? $"Mod textures now load at 1/{1 << limit} size, like the game's own (its texture quality setting)."
+                    : "Mod textures now load at full size (the game's texture quality setting).");
+            }
+            return TextureLimit.Skip(width, height, mipCount, limit, blocks);
+        }
 
         /// <summary>A skin fur mask Tyrant built that has no red anywhere: no fur, like the game's FurMaskEmpty (FurMaskContent).</summary>
         public static bool HasNoFur(Texture texture) => NoFur.Contains(texture);
@@ -149,6 +168,7 @@ namespace Tyrant.Framework
                     return null;
                 }
                 if (kind == SlotKind.Normal) PackNormals(texture, replacement, file);
+                texture = Reduced(texture, linear: kind != SlotKind.Color);
                 NoteFur(texture, replacement.Texture, (int)texture.format, texture.width, texture.height, texture.GetRawTextureData<byte>());
                 if (texture.width % 4 == 0 && texture.height % 4 == 0) texture.Compress(true); // DXT5 (RGBA source)
                 else FrameworkMod.Log.Warning($"{replacement.ModId}: {file} is {texture.width}x{texture.height}; sizes divisible by 4 use less memory.");
@@ -160,6 +180,33 @@ namespace Tyrant.Framework
                 UnityEngine.Object.Destroy(texture);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// The decoded texture without the levels the game's texture quality leaves out: a smaller copy (the given one is
+        /// destroyed), or the texture itself when nothing is left out.
+        /// </summary>
+        private static Texture2D Reduced(Texture2D texture, bool linear)
+        {
+            int width = texture.width, height = texture.height, mips = texture.mipmapCount;
+            var skip = LevelsToSkip(width, height, mips, blocks: width % 4 == 0 && height % 4 == 0); // else it cannot be compressed anyway
+            if (skip == 0) return texture;
+            var data = texture.GetRawTextureData<byte>();
+            var pixelBytes = data.Length / TextureLimit.PixelsBefore(width, height, mips);
+            var before = (int)(TextureLimit.PixelsBefore(width, height, skip) * pixelBytes);
+            var small = new Texture2D(TextureLimit.Side(width, skip), TextureLimit.Side(height, skip), texture.format, mips - skip, linear) { name = texture.name };
+            try
+            {
+                var target = small.GetRawTextureData<byte>();
+                Unity.Collections.NativeArray<byte>.Copy(data, before, target, 0, target.Length);
+            }
+            catch
+            {
+                UnityEngine.Object.Destroy(small);
+                throw;
+            }
+            UnityEngine.Object.Destroy(texture);
+            return small;
         }
 
         /// <summary>A standard normal map -> Unity's packed form, in the texture's own buffer (level 0), then mips rebuilt.</summary>

@@ -103,25 +103,30 @@ namespace Tyrant.Framework
 
         private static Texture2D? Upload(Pack pack, TexturePackEntry entry, Replacement replacement, string otherwise)
         {
-            var texture = new Texture2D(entry.Width, entry.Height, (TextureFormat)entry.Format, entry.MipCount, entry.Linear) { name = replacement.Texture };
+            // The game's texture quality: the largest levels it leaves out are never read from the pack.
+            var skip = TextureCache.LevelsToSkip(entry.Width, entry.Height, entry.MipCount, blocks: true);
+            int width = TextureLimit.Side(entry.Width, skip), height = TextureLimit.Side(entry.Height, skip);
+            var before = UnityTextureFormats.DataLength(entry.Format, entry.Width, entry.Height, skip);
+            var length = entry.Length - before;
+            var texture = new Texture2D(width, height, (TextureFormat)entry.Format, entry.MipCount - skip, entry.Linear) { name = replacement.Texture };
             try
             {
                 var data = texture.GetRawTextureData<byte>();
-                if (data.Length != entry.Length) throw new InvalidDataException($"Unity expects {data.Length} bytes, the pack has {entry.Length}");
+                if (data.Length != length) throw new InvalidDataException($"Unity expects {data.Length} bytes, the pack has {length}");
                 var buffer = _buffer ??= new byte[1 << 20];
                 using (var stream = new FileStream(pack.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096))
                 {
-                    stream.Position = entry.Offset;
+                    stream.Position = entry.Offset + before;
                     long done = 0;
-                    while (done < entry.Length)
+                    while (done < length)
                     {
-                        var n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, entry.Length - done));
+                        var n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, length - done));
                         if (n <= 0) throw new EndOfStreamException("textures.tpack is cut short");
                         NativeArray<byte>.Copy(buffer, 0, data, (int)done, n);
                         done += n;
                     }
                 }
-                TextureCache.NoteFur(texture, replacement.Texture, entry.Format, entry.Width, entry.Height, data);
+                TextureCache.NoteFur(texture, replacement.Texture, entry.Format, width, height, data);
                 texture.Apply(false, true); // upload; no CPU copy kept
                 return texture;
             }

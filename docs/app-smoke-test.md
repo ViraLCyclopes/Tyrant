@@ -621,3 +621,6 @@ Needs the game. Steps marked **(game)** start the game.
      and "the game to load its data" to "the data to be written", and the dump arrives as before.
 200. **(game, ask first)** **Grow fur** on Diictodon, Diplocaulus or Tiktaalik shows fur, and a healthy animal shows no wounds or
      illness marks. A skin's **Material** page lists no **Rim / fresnel** group unless the mod already sets one.
+201. **(game, ask first)** With the game's texture quality lowered and the game restarted, a mod skin looks as soft as a vanilla
+     one, with no garbled colours, normals or fur, both cooked and as a loose PNG, and Latest.log says "Mod textures now load at
+     1/2 size" (or 1/4). On full quality the skin is as sharp as before.

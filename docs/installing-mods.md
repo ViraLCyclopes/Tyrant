@@ -135,3 +135,7 @@ works, but the Mods tab marks it **Reinstall to cook textures** — install it a
 An exported zip carries `textures.tpack`, and usually not the texture PNGs it holds (the author can choose to include
 them), so a mod with big textures takes their space only once. Such a mod needs Tyrant Framework 0.2.0 or newer; an
 older framework skips it and says why. Tyrant's own installs leave those PNGs out of the game folder too.
+
+Since framework 0.2.4, mod textures follow the game's texture quality setting like the game's own: on a lower setting they
+load at half or quarter size, which takes about a quarter or a sixteenth of the memory. Before, they always loaded at full
+size. After changing the setting, restart the game so every mod texture uses it. `MelonLoader/Latest.log` names the size in use.
