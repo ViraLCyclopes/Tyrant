@@ -617,3 +617,5 @@ Needs the game. Steps marked **(game)** start the game.
      **Install dumper**, which brings MelonLoader back.
 198. **(game, ask first)** A skin with its own fur mask on a species whose adults have no fur (Acrocanthosaurus) shows that fur, with
      Grow fur off; with Grow fur on, the fur still follows the mask instead of covering the whole body.
+199. **(game, ask first)** During **Run data dump** the status line goes from "Waiting for Steam to start the game" through MelonLoader
+     and "the game to load its data" to "the data to be written", and the dump arrives as before.

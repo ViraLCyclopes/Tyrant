@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Tyrant.Core.Errors;
 using Tyrant.Core.Install;
 using Tyrant.Core.Jobs;
@@ -43,7 +44,7 @@ public sealed class SteamLauncher : IGameLauncher
 }
 
 /// <summary>Asks the installed mod for a dump, starts the game and moves the result into &lt;workspace&gt;/data.</summary>
-public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
+public sealed partial class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
 {
     public const string OutputName = "data";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -61,6 +62,9 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
 
     /// <summary>How long the running game may take to load MelonLoader, which normally starts its log within seconds.</summary>
     public TimeSpan LoaderTimeout { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long the running game may take to load the data dumper, which normally starts seconds after MelonLoader.</summary>
+    public TimeSpan DumperTimeout { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>How long the game must be gone before its dump is given up on.</summary>
     public TimeSpan ExitGrace { get; init; } = TimeSpan.FromSeconds(5);
@@ -118,12 +122,15 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
                 ct.ThrowIfCancellationRequested();
                 var running = launcher.IsRunning(install); // before the manifest: a game that closes writes it first
                 if (running) seen ??= stopwatch.Elapsed;
+                var log = LogIsFrom(install, launchedUtc) ? LogLines(install) : null;
                 manifest = DumpManifestFile.TryRead(manifestPath);
                 if (manifest is not null && manifest.RequestId == requestId) break;
                 if (running)
                 {
                     goneSince = null;
-                    if (stopwatch.Elapsed - seen > LoaderTimeout && !LogIsFrom(install, launchedUtc))
+                    if (stopwatch.Elapsed - seen > DumperTimeout && log is not null && log[0] != UnreadableLog && !log.Any(IsDumpRequested))
+                        throw new TyrantException(TyrantErrorCode.DumpFailed, "The game is running, but no data dump will come: " + WhyNoDumper(log) + " You can close the game." + LogEnd(log));
+                    if (stopwatch.Elapsed - seen > LoaderTimeout && log is null)
                         throw new TyrantException(TyrantErrorCode.DumpFailed, "The game is running, but no data dump will come: " + WhatTheLogSays(install, launchedUtc) + " You can close the game.");
                 }
                 else if (seen is not null)
@@ -132,12 +139,12 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
                     if (stopwatch.Elapsed - goneSince >= ExitGrace)
                         throw new TyrantException(TyrantErrorCode.DumpFailed, "The game closed before the data dump was written. " + WhatTheLogSays(install, launchedUtc));
                 }
-                else if (stopwatch.Elapsed > StartTimeout && !LogIsFrom(install, launchedUtc))
+                else if (stopwatch.Elapsed > StartTimeout && log is null)
                     throw new TyrantException(TyrantErrorCode.DumpTimeout,
                         $"The game did not start within {StartTimeout.TotalSeconds:0} s. Open Steam, answer anything it asks about the game (an update, a cloud save conflict), then run the data dump again.");
                 if (stopwatch.Elapsed > timeout)
                     throw new TyrantException(TyrantErrorCode.DumpTimeout, $"No dump arrived within {timeout.TotalSeconds:0} s. " + WhatTheLogSays(install, launchedUtc));
-                progress?.Report(new JobProgress(Math.Min(0.95, stopwatch.Elapsed / timeout), $"Waiting for the game ({stopwatch.Elapsed.TotalSeconds:0} s)"));
+                progress?.Report(new JobProgress(Math.Min(0.95, stopwatch.Elapsed / timeout), $"Waiting for {WaitingFor(running, log)} ({stopwatch.Elapsed.TotalSeconds:0} s)"));
                 Thread.Sleep(PollInterval);
             }
 
@@ -200,6 +207,33 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
         return log.Exists && log.LastWriteTimeUtc >= launchedUtc.AddSeconds(-2);
     }
 
+    private static bool IsDumpRequested(string line) => line.Contains("[Tyrant_Dumper] Dump requested", StringComparison.Ordinal);
+
+    /// <summary>What the dump waits on now, for the progress text: a user's screenshot then shows where it stopped. <paramref name="log"/>: this start's MelonLoader log, null before there is one.</summary>
+    public static string WaitingFor(bool running, IReadOnlyList<string>? log) =>
+        log is null ? running ? "MelonLoader to start" : "Steam to start the game"
+        : log.Any(l => l.Contains("[Tyrant_Dumper] Game databases found", StringComparison.Ordinal)) ? "the data to be written"
+        : log.Any(IsDumpRequested) ? "the game to load its data"
+        : "MelonLoader to load the mods";
+
+    /// <summary>One line: MelonLoader runs, but the dumper did not load or did not take the request.</summary>
+    private static string WhyNoDumper(IReadOnlyList<string> log)
+    {
+        if (log.LastOrDefault(l => l.Contains("[Tyrant_Dumper]", StringComparison.Ordinal)) is { } said)
+            return $"Tyrant's data dumper did not take the request. The game's log says: {said.Trim()}";
+        var loader = log.Select(l => LoaderVersion().Match(l)).FirstOrDefault(m => m.Success)?.Value ?? ModLoaderInstaller.LoaderName;
+        var error = log.FirstOrDefault(l => l.Contains("Tyrant.Dumper", StringComparison.Ordinal) && (l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) || l.Contains("[WARNING]", StringComparison.OrdinalIgnoreCase)));
+        return $"{loader} started, but did not load Tyrant's data dumper (Tyrant is made for MelonLoader {ModLoaderInstaller.Version})."
+            + (error is null ? "" : $" The game's log says: {error.Trim()}")
+            + " Use Workspace → Update Tyrant in game if it is offered; with another MelonLoader version, install that one.";
+    }
+
+    [GeneratedRegex(@"MelonLoader v\d+(\.\d+)+")]
+    private static partial Regex LoaderVersion();
+
+    private static string LogEnd(IReadOnlyList<string> lines) =>
+        $"{Environment.NewLine}Last MelonLoader log lines:{Environment.NewLine}{string.Join(Environment.NewLine, lines.TakeLast(20).Select(l => "  " + l))}";
+
     /// <summary>The cause first (the status line shows only the start of an error), then the end of the log.</summary>
     private static string WhatTheLogSays(GameInstall install, DateTime launchedUtc)
     {
@@ -207,9 +241,10 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
             return "MelonLoader did not start with the game: a game update, Steam's file check or an antivirus may have removed it, or the workspace points to another copy of the game than Steam starts. Use Workspace → Update Tyrant in game if it is offered, else Uninstall from game and Install Tyrant in game, then run the data dump again.";
         var lines = LogLines(install);
         var cause = lines.LastOrDefault(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase)) ?? lines.LastOrDefault(l => l.Contains("[Tyrant_Dumper]", StringComparison.Ordinal));
-        return (cause is null ? "The data dumper did not start." : $"The game's log says: {cause.Trim()}")
-            + $"{Environment.NewLine}Last MelonLoader log lines:{Environment.NewLine}{string.Join(Environment.NewLine, lines.TakeLast(20).Select(l => "  " + l))}";
+        return (cause is null ? "The data dumper did not start." : $"The game's log says: {cause.Trim()}") + LogEnd(lines);
     }
+
+    private const string UnreadableLog = "(the MelonLoader log could not be read)";
 
     private static IReadOnlyList<string> LogLines(GameInstall install)
     {
@@ -218,11 +253,12 @@ public sealed class DumpRunner(IGameLauncher launcher, int moveAttempts = 50)
         {
             using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
-            return reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+            var lines = reader.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+            return lines.Count > 0 ? lines : ["(the MelonLoader log is empty)"];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return ["(the MelonLoader log could not be read)"];
+            return [UnreadableLog];
         }
     }
 
