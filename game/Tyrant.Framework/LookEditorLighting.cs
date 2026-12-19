@@ -152,7 +152,8 @@ namespace Tyrant.Framework
         /// <summary>After an edit: the scope's own profile gets the shown values and every animal it reaches is shown again.</summary>
         private static void LightingChanged(bool rebuild)
         {
-            if (_lightDraft != null && LightingTarget() is { } t)
+            // Only a real lighting edit takes a profile of its own (a fork holds one of the game's slots for the whole run).
+            if (_lightDraft != null && (_lightDraft.IsDirty || _lightFork != null) && LightingTarget() is { } t)
             {
                 if (_lightFork == null)
                 {

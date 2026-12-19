@@ -408,11 +408,14 @@ namespace Tyrant.Framework
         /// <summary>After an edit: the draft goes live on every animal it reaches; <paramref name="rebuild"/> redraws the rows.</summary>
         private static void Changed(bool rebuild = false)
         {
-            if (_onLightingTab)
-            {
-                LightingChanged(rebuild);
-                return;
-            }
+            // A slider or colour on the open tab: the Lighting tab's controls edit the lighting draft, the others the material's.
+            if (_onLightingTab) LightingChanged(rebuild);
+            else MaterialChanged(rebuild);
+        }
+
+        /// <summary>The material draft changed (whatever tab is open, e.g. Reset or a preset that finished loading): it goes live.</summary>
+        private static void MaterialChanged(bool rebuild = false)
+        {
             if (_draft == null || _context == null) return;
             var on = OwnOn();
             var grow = _draft.Current.Fur?.Grow;
@@ -655,7 +658,7 @@ namespace Tyrant.Framework
             FurSwitch.Forget();
             Exports.Forget();
             _message = "";
-            Changed(rebuild: true);
+            MaterialChanged(rebuild: true); // the material's live look goes back too when Reset is pressed on the Lighting tab
         }
 
         /// <summary>Re-reads every image (a PNG edited outside the game), then shows the edit on top again.</summary>

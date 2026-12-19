@@ -580,3 +580,8 @@ Needs the game. Steps marked **(game)** start the game.
 182. **(game)** A vanilla Triceratops looks as before when no mod sets its lighting.
 183. CLI: `tyrant mod lighting <MOD> --species <ID> --translucency 0.5` then `tyrant mod lighting <MOD> --species <ID>` prints the
      block; `--presets` lists the game's presets; the app shows the change after a reload.
+184. **(game)** After a lighting **Save**, change Translucency again, then switch scope (or close the window) and choose
+     **Discard**: the saved look is back on every animal; leaving the park and coming back still shows the saved look.
+185. **(game)** Change iridescence, open the **Lighting** tab and press **Reset**: the iridescence change goes away too, and the
+     MelonLoader log's slot count did not go up.
+186. **(game)** On a vivarium species: set lighting in the look editor, **Save**, restart the game: it is kept.

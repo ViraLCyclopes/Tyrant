@@ -25,6 +25,7 @@ namespace Tyrant.Framework
         private static readonly Dictionary<string, FieldInfo> ValueFields = new Dictionary<string, FieldInfo>(StringComparer.Ordinal);
         private static FieldInfo? _colourField, _speciesField, _skinField;
         private static MethodInfo? _refresh, _slotOf;
+        private static FieldInfo? _slotTable; // AnimalLightingProfiles.profiles: the game's slots (never freed during a run)
         private static int _propertyId;
         private static Func<object?>? _instance, _animals;
 
@@ -46,7 +47,13 @@ namespace Tyrant.Framework
 
         public static bool Available => _profileType != null;
 
-        public static int SlotsInUse { get; private set; }
+        // The profiles species and skins wear now (and the live fork): with the game's table, the slots in use or about to be.
+        private static readonly HashSet<object> Worn = new HashSet<object>(ReferenceComparer.Instance);
+        private static LightingLiveEdit<ScriptableObject>? _edit;
+
+        /// <summary>The game's slot table plus what is worn and not in it yet: never fewer than the game really uses.</summary>
+        public static int SlotsInUse => !Available ? 0
+            : LightingSlots.InUse(_slotTable?.GetValue(null) is Array table ? table.Cast<object?>() : Array.Empty<object?>(), Worn);
 
         public static IReadOnlyList<(string Asset, string Name)> Presets =>
             GameProfiles().Keys.OrderBy(n => n, StringComparer.Ordinal).Select(n => (n, PlainName(n))).ToList();
@@ -78,7 +85,10 @@ namespace Tyrant.Framework
                 var persistent = AccessTools.TypeByName("PrehistoricKingdom.PKPersistentData") ?? throw new TypeLoadException("PKPersistentData");
                 _instance = StaticGetter(persistent, "Instance");
                 _animals = StaticGetter(persistent, "Animals");
+                _slotTable = AccessTools.Field(profiles, "profiles"); // null: slots are counted from what is worn only
+                if (_slotTable == null) FrameworkMod.Log.Warning("AnimalLightingProfiles.profiles was not found (game updated?); the lighting slot count only counts what species and skins wear.");
                 _pool = new LightingPool<ScriptableObject>(Create, Write);
+                _edit = new LightingLiveEdit<ScriptableObject>(_pool, Read, p => _refresh!.Invoke(null, new object[] { p }));
                 Build(mods);
             }
             catch (Exception ex)
@@ -105,7 +115,11 @@ namespace Tyrant.Framework
             if (!Available) return;
             Safe(() =>
             {
-                if (_live is { } live) _pool!.Share(live.Fork); // the saved values reuse the profile they were edited on
+                if (_live is { } live)
+                {
+                    _pool!.Share(live.Fork); // the saved values reuse the profile they were edited on
+                    _edit!.Keep();
+                }
                 _live = null;
                 Build(mods);
                 if (_done && Database() is { } database)
@@ -150,8 +164,7 @@ namespace Tyrant.Framework
             if (_live is { } live && ReferenceEquals(live.Target, target)) return live.Fork;
             ClearLive();
             var start = ValuesOf(speciesData, skinIndex) ?? LightingValues.GameDefaults();
-            if (Forks.TryGetValue(target, out var fork)) _pool!.Write(fork, start);
-            else
+            if (!Forks.TryGetValue(target, out var fork))
             {
                 if (SlotsInUse >= LightingSlots.Usable)
                 {
@@ -160,10 +173,12 @@ namespace Tyrant.Framework
                 }
                 fork = _pool!.Fork(start);
                 Forks[target] = fork;
-                SlotsInUse++;
             }
+            _edit!.Begin(fork); // remembers its values now: discarding writes them back (after a save the owner may wear this very profile)
+            _pool!.Write(fork, start);
             _live = (target, field, fork, field.GetValue(target));
             field.SetValue(target, fork);
+            Worn.Add(fork);
             return fork;
         }
 
@@ -181,6 +196,7 @@ namespace Tyrant.Framework
             if (!(_live is { } live)) return;
             live.Field.SetValue(live.Target, live.Before);
             _live = null;
+            _edit!.Discard();
         }
 
         /// <summary>Sets each animal's _LightingProfile to the slot of what its species and skin use now.</summary>
@@ -213,12 +229,15 @@ namespace Tyrant.Framework
 
         private static void Apply(object database)
         {
-            if (!(AccessTools.Field(database.GetType(), "AnimalDataAssets")?.GetValue(database) is IList list)) return;
+            // Park and vivarium species (AllAnimalDataAssets); an older game has only the park list.
+            var all = AccessTools.Property(database.GetType(), "AllAnimalDataAssets")?.GetValue(database, null) as IList;
+            if (!((all ?? AccessTools.Field(database.GetType(), "AnimalDataAssets")?.GetValue(database)) is IList list)) return;
             var game = GameProfiles();
             var warnings = new List<string>();
             var resolved = new Dictionary<string, LightingChoice>(StringComparer.OrdinalIgnoreCase);
             var customOwners = new List<string>();
             var assigned = new HashSet<object>(ReferenceComparer.Instance);
+            if (_live is { } fork) assigned.Add(fork.Fork);
             LightingChoice? Preset(string name) => game.TryGetValue(name, out var p) ? LightingChoice.Game(name, Read(p)) : null;
             LightingChoice? SpeciesChoice(string id) => resolved.TryGetValue(id, out var c) ? c : null;
 
@@ -261,9 +280,11 @@ namespace Tyrant.Framework
                 }
             }
             foreach (var warning in warnings) FrameworkMod.Log.Warning(warning);
-            SlotsInUse = assigned.Count;
-            FrameworkMod.Log.Msg(LightingSlots.Line(SlotsInUse));
-            if (LightingSlots.Warning(SlotsInUse, customOwners) is string tooMany) FrameworkMod.Log.Warning(tooMany);
+            Worn.Clear();
+            Worn.UnionWith(assigned);
+            var used = SlotsInUse;
+            FrameworkMod.Log.Msg(LightingSlots.Line(used));
+            if (LightingSlots.Warning(used, customOwners) is string tooMany) FrameworkMod.Log.Warning(tooMany);
         }
 
         private static (LightingSettings? Block, string Label) SkinBlock(object skin, string speciesId)

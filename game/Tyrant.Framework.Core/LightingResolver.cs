@@ -96,6 +96,17 @@ namespace Tyrant.Framework.Core
                 : $"Lighting needs {count} profiles but the game has room for {Usable}: the animals shown last fall back to plain lighting. "
                   + $"Tyrant's own lighting is set on: {string.Join(", ", customOwners)}.";
 
+        /// <summary>
+        /// Slots in use or about to be: the game's table (its entries are never freed during a run, so a profile nothing wears now
+        /// still holds one) plus the profiles worn that are not in it yet. Counting both never under-counts.
+        /// </summary>
+        public static int InUse(System.Collections.Generic.IEnumerable<object?> table, System.Collections.Generic.IEnumerable<object> worn)
+        {
+            var slots = new HashSet<object>(table.Skip(1).Where(p => p != null).Cast<object>(), ReferenceComparer.Instance);
+            foreach (var profile in worn) slots.Add(profile);
+            return slots.Count;
+        }
+
         public static string Line(int used) => $"Lighting slots: {used} of {Usable} in use";
     }
 }

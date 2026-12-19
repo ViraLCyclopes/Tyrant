@@ -116,5 +116,19 @@ public class LightingResolverTests
     }
 
     [Fact]
+    public void InUse_counts_the_game_table_and_profiles_not_in_it_yet()
+    {
+        object a = new(), b = new(), c = new();
+        var table = new object?[16];
+        table[1] = a;
+        table[2] = b; // a slot the game keeps though nothing wears it now
+        Assert.Equal(3, LightingSlots.InUse(table, new[] { a, c, c }));
+        Assert.Equal(0, LightingSlots.InUse(new object?[16], Array.Empty<object>()));
+        var full = new object?[16];
+        for (var i = 1; i < 16; i++) full[i] = new object();
+        Assert.Equal(15, LightingSlots.InUse(full, Array.Empty<object>()));
+    }
+
+    [Fact]
     public void Line_text() => Assert.Equal("Lighting slots: 9 of 15 in use", LightingSlots.Line(9));
 }

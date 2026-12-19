@@ -302,7 +302,7 @@ namespace Tyrant.Framework
             Switch.Forget(); // the preset's values are the draft's own now: a later off/on or grow off starts from them
             FurSwitch.Forget();
             _message = "Started from " + SpeciesLooks.NameOf(species) + (kind == PresetKind.Fur ? "'s fur" : "'s iridescence") + "; edit anything, Reset goes back to the saved look.";
-            Changed(rebuild: true);
+            MaterialChanged(rebuild: true); // a waiting preset may finish while the Lighting tab is open
         }
 
         /// <summary>A species' look finished loading: a preset waiting for it is applied, and the draft shows its copies.</summary>
