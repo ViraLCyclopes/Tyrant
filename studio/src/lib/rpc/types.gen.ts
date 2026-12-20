@@ -538,6 +538,18 @@ export interface ModArrangeSkinsParams {
   order: ModSkinPlace[];
 }
 
+export interface ModBatchItem {
+  id: string;
+  error: string | null;
+  warnings: string[];
+}
+
+export interface ModBatchResult {
+  items: ModBatchItem[];
+  notTried: string[];
+  stopped: string | null;
+}
+
 export interface ModBehaviourProfileDto {
   asset: string;
   name: string;
@@ -668,6 +680,10 @@ export interface ModForgetSkinsParams {
 
 export interface ModIdParams {
   id: string;
+}
+
+export interface ModIdsParams {
+  ids: string[];
 }
 
 export interface ModImportParams {
@@ -1862,6 +1878,7 @@ export interface RpcMethods {
   "mods.get": { params: ModIdParams; result: ModDetail };
   "mods.import": { params: ModImportParams; result: ModImportResult };
   "mods.install": { params: ModIdParams; result: JobStarted };
+  "mods.installMany": { params: ModIdsParams; result: JobStarted };
   "mods.lightingInfo": { params: ModLightingInfoParams; result: ModLightingInfo };
   "mods.list": { params: void; result: ModsListResult };
   "mods.looksChanges": { params: ModIdParams; result: ModLooksChanges };
@@ -1875,6 +1892,7 @@ export interface RpcMethods {
   "mods.readModelRig": { params: ModReadModelRigParams; result: ModModelRigPreviewDto };
   "mods.rebuildModels": { params: ModRebuildModelsParams; result: ModDetail };
   "mods.remove": { params: ModIdParams; result: ModsListResult };
+  "mods.removeMany": { params: ModIdsParams; result: ModBatchResult };
   "mods.removeModel": { params: ModRemoveModelParams; result: ModDetail };
   "mods.removePrefabTarget": { params: ModRemovePrefabTargetParams; result: ModDetail };
   "mods.removeReplacement": { params: ModRemoveReplacementParams; result: ModDetail };
@@ -1955,6 +1973,7 @@ export interface RpcJobs {
   "mods.cookTextures": ModCookResult;
   "mods.export": ModExportResult;
   "mods.install": ModInstallResult;
+  "mods.installMany": ModBatchResult;
   "species.exportAnimations": SpeciesExportAnimationsResult;
   "species.pack": SpeciesPackRunResult;
   "textures.extract": TexturesExtractResult;

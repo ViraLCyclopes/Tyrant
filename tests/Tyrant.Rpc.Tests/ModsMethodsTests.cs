@@ -152,6 +152,61 @@ public class ModsMethodsTests
         Assert.False(Directory.Exists(Path.Combine(game.Root, "UserData", "Tyrant", "Mods", "red-spot")));
     }
 
+    private sealed class RunningGame : Tyrant.Core.Dumping.IGameLauncher
+    {
+        public bool IsRunning(GameInstall install) => true;
+        public void Launch(GameInstall install) { }
+    }
+
+    private static string InGame(FakeGame game, string id) => Path.Combine(game.Root, "UserData", "Tyrant", "Mods", id, "mod.json");
+
+    [Fact]
+    public async Task Installing_many_installs_the_rest_when_one_is_broken()
+    {
+        using var game = new FakeGame();
+        var (h, ws) = await Opened(game, withLoaderZip: true);
+        foreach (var id in new[] { "one", "two", "three" }) await h.Call("mods.create", new { id });
+        File.WriteAllText(Path.Combine(ws, "mods", "two", "mod.json"), "{");
+
+        var result = await h.RunJob("mods.installMany", new { ids = new[] { "one", "two", "three" } });
+
+        var items = result.GetProperty("items").EnumerateArray().Select(i => (Id: i.GetProperty("id").GetString(), Failed: i.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)).ToList();
+        Assert.Equal([("one", false), ("two", true), ("three", false)], items);
+        Assert.Empty(result.GetProperty("notTried").EnumerateArray());
+        Assert.Equal((true, false, true), (File.Exists(InGame(game, "one")), File.Exists(InGame(game, "two")), File.Exists(InGame(game, "three"))));
+        Assert.True(File.Exists(Path.Combine(game.Root, "Mods", "Tyrant.Framework.dll")));
+    }
+
+    [Fact]
+    public async Task Installing_many_with_the_game_running_changes_nothing()
+    {
+        using var game = new FakeGame();
+        var h = new RpcHarness(TestStudio.Options(launcher: new RunningGame(), loaderZip: TestStudio.FakeMelonLoaderZip(), dumperDir: TestStudio.FakeGameModsDir()));
+        await h.Call("workspace.create", new { dir = TestStudio.TempDir(), gamePath = game.Root });
+        await h.Call("mods.create", new { id = "one" });
+
+        var ex = await Assert.ThrowsAsync<RpcCallException>(() => h.RunJob("mods.installMany", new { ids = new[] { "one" } }));
+
+        Assert.Contains("close the game", ex.Message);
+        Assert.False(File.Exists(InGame(game, "one")));
+        Assert.False(File.Exists(Path.Combine(game.Root, "Mods", "Tyrant.Framework.dll")));
+    }
+
+    [Fact]
+    public async Task Removing_many_reports_the_ones_that_are_not_installed()
+    {
+        using var game = new FakeGame();
+        var (h, _) = await Opened(game, withLoaderZip: true);
+        await h.Call("mods.create", new { id = "one" });
+        await h.RunJob("mods.install", new { id = "one" });
+
+        var result = await h.Call("mods.removeMany", new { ids = new[] { "ghost", "one" } });
+
+        var ghost = result.GetProperty("items").EnumerateArray().First();
+        Assert.Contains("is not installed in the game", ghost.GetProperty("error").GetString());
+        Assert.False(File.Exists(InGame(game, "one")));
+    }
+
     [Fact]
     public async Task Turning_off_and_removing_update_the_list()
     {

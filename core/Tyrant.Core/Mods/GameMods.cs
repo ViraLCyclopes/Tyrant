@@ -324,7 +324,8 @@ public sealed class GameMods(Func<GameInstall, bool>? isGameRunning = null)
         File.WriteAllText(ListPath(install), ModList.ToJson(entries));
     }
 
-    private void RefuseWhileRunning(GameInstall install, string action)
+    /// <summary>Throws GAME_RUNNING while the game runs; <paramref name="action"/> completes "close the game before …".</summary>
+    public void RefuseWhileRunning(GameInstall install, string action)
     {
         if (isGameRunning?.Invoke(install) == true)
             throw new TyrantException(TyrantErrorCode.GameRunning, $"Prehistoric Kingdom is running; close the game before {action}.");

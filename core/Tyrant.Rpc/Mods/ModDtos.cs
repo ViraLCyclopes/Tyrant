@@ -54,6 +54,8 @@ public sealed record ModReplaceParams(string Id, string Texture, string? Png = n
 
 public sealed record ModIdParams(string Id);
 
+public sealed record ModIdsParams(IReadOnlyList<string> Ids);
+
 public sealed record ModEnableParams(string Id, bool Enabled);
 
 /// <summary>MissingCutouts: colour PNGs that lost the see-through parts (feathers, hair) of their vanilla texture.</summary>
