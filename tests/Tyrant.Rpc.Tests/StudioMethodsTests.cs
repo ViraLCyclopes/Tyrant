@@ -56,7 +56,7 @@ public class StudioMethodsTests
         var info = await new RpcHarness(TestStudio.Options()).Call("app.info");
 
         Assert.Equal(StudioMethods.ProtocolVersion, info.GetProperty("protocolVersion").GetInt32());
-        Assert.Equal("0.2.4", info.GetProperty("version").GetString());
+        Assert.Equal("0.2.5", info.GetProperty("version").GetString());
     }
 
     [Fact]

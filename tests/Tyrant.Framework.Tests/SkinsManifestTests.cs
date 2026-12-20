@@ -83,9 +83,9 @@ public class SkinsManifestTests
     }
 
     [Fact]
-    public void The_framework_version_is_0_2_4()
+    public void The_framework_version_is_0_2_5()
     {
-        Assert.Equal("0.2.4", FrameworkInfo.Version);
+        Assert.Equal("0.2.5", FrameworkInfo.Version);
     }
 
     private const string OneBadSkin = """
