@@ -56,6 +56,25 @@ public class TextureInstallTests
     }
 
     [Fact]
+    public void A_mod_is_up_to_date_only_while_installed_unchanged_and_cooked()
+    {
+        var (game, install, ws, mod) = Setup();
+        using var _ = game;
+        var cooker = ModTextureCooker.For(ws, null, null);
+        Assert.False(new GameMods().UpToDate(install, mod));
+
+        new GameMods().Install(install, mod); // as an older Tyrant did: no pack
+        Assert.Equal(ModInstallState.Installed, new GameMods().StateOf(install, mod));
+        Assert.False(new GameMods().UpToDate(install, mod));
+
+        new GameMods().Install(install, mod, staging => cooker.CookForInstall(mod, staging));
+        Assert.True(new GameMods().UpToDate(install, mod));
+
+        File.WriteAllText(Path.Combine(mod.Dir, "notes.txt"), "edited");
+        Assert.False(new GameMods().UpToDate(install, mod));
+    }
+
+    [Fact]
     public void An_install_without_a_pack_or_with_an_edited_png_is_stale()
     {
         var (game, install, ws, mod) = Setup();

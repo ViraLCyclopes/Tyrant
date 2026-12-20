@@ -189,8 +189,8 @@ dotnet run --project cli/Tyrant.Cli -- mod materials red-spot-carcharo red-spot 
 dotnet run --project cli/Tyrant.Cli -- mod check red-spot-carcharo -w D:\tyrant-workspace
 dotnet run --project cli/Tyrant.Cli -- mod restore-cutouts red-spot-carcharo -w D:\tyrant-workspace   # put back see-through feathers/hair an editor flattened
 dotnet run --project cli/Tyrant.Cli -- mod cook red-spot-carcharo -w D:\tyrant-workspace      # textures.tpack into the mod folder, without installing
-dotnet run --project cli/Tyrant.Cli -- mod install red-spot-carcharo -w D:\tyrant-workspace   # adds MelonLoader + Tyrant's framework if needed
-dotnet run --project cli/Tyrant.Cli -- mod disable red-spot-carcharo -w D:\tyrant-workspace   # also: enable, remove
+dotnet run --project cli/Tyrant.Cli -- mod install red-spot-carcharo -w D:\tyrant-workspace   # adds MelonLoader + Tyrant's framework if needed; several ids, or --all (skips what is up to date)
+dotnet run --project cli/Tyrant.Cli -- mod disable red-spot-carcharo -w D:\tyrant-workspace   # also: enable, remove (several ids, or --all, which keeps mods only in the game unless --include-game-only)
 dotnet run --project cli/Tyrant.Cli -- mod export red-spot-carcharo -w D:\tyrant-workspace   # a zip players unzip into the game folder (--with-pngs keeps the PNGs)
 dotnet run --project cli/Tyrant.Cli -- mod import red-spot-carcharo-1.0.0.zip -w D:\tyrant-workspace   # add a shared mod (--replace to overwrite)
 dotnet run --project cli/Tyrant.Cli -- mod copy-from-game red-spot-carcharo -w D:\tyrant-workspace   # a mod only in the game folder, into the workspace

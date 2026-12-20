@@ -191,6 +191,11 @@ public sealed class GameMods(Func<GameInstall, bool>? isGameRunning = null)
         return pack is null || CookedPacks.Matches(pack, mod.Manifest, mod.Dir, covered) ? ModInstallState.Installed : ModInstallState.Changed;
     }
 
+    /// <summary>Whether installing the mod again would change nothing: the same content as the installed copy, with its textures cooked.</summary>
+    public bool UpToDate(GameInstall install, ModProject mod) =>
+        StateOf(install, mod) == ModInstallState.Installed
+        && CookedPacks.StateOf(Path.Combine(ModLoaderInstaller.ModsDir(install), mod.Id), mod.Manifest) != "stale";
+
     private static TexturePack? TryReadPack(string path)
     {
         if (!File.Exists(path)) return null;
@@ -319,7 +324,8 @@ public sealed class GameMods(Func<GameInstall, bool>? isGameRunning = null)
         File.WriteAllText(ListPath(install), ModList.ToJson(entries));
     }
 
-    private void RefuseWhileRunning(GameInstall install, string action)
+    /// <summary>Throws GAME_RUNNING while the game runs; <paramref name="action"/> completes "close the game before …".</summary>
+    public void RefuseWhileRunning(GameInstall install, string action)
     {
         if (isGameRunning?.Invoke(install) == true)
             throw new TyrantException(TyrantErrorCode.GameRunning, $"Prehistoric Kingdom is running; close the game before {action}.");
