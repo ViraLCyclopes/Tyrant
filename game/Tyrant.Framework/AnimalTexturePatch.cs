@@ -18,11 +18,16 @@ namespace Tyrant.Framework
     {
         private const string TypeName = "PrehistoricKingdom.AnimalVisuals";
         private const string MethodName = "AssignTexturesAndSetMaterialVariation";
+        private const string VariationName = "SetAnimalMaterialVariation";
+        /// <summary>The two slots SetAnimalMaterialVariation writes (every other texture only changes in the full setup).</summary>
+        private static readonly string[] PatternSlots = { "pattern", "infantPattern" };
 
         private static readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
         /// <summary>The cache keys of the mod textures the animal being dressed wears (TextureCache frees what nobody wears).</summary>
         private static readonly List<string> Held = new List<string>();
         private static readonly HashSet<string> Announced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The game is in its full setup, which calls SetAnimalMaterialVariation itself: Postfix sets every slot after it.</summary>
+        private static bool _inFullSetup;
         private static readonly Dictionary<Type, PropertyInfo?> LodsProperty = new Dictionary<Type, PropertyInfo?>();
         private static readonly Dictionary<Type, PropertyInfo?> SkinDataProperty = new Dictionary<Type, PropertyInfo?>();
         private static readonly Dictionary<Type, PropertyInfo?> SexProperty = new Dictionary<Type, PropertyInfo?>();
@@ -38,12 +43,73 @@ namespace Tyrant.Framework
                     FrameworkMod.Log.Error($"{TypeName}.{MethodName} was not found (game updated?); texture replacements, added skins' textures, model replacements and animal events are off.");
                     return;
                 }
-                harmony.Patch(method, postfix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(Postfix)));
+                harmony.Patch(method,
+                    prefix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(BeforeFullSetup)),
+                    postfix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(Postfix)),
+                    finalizer: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(AfterFullSetup)));
+                var variation = AccessTools.Method(type, VariationName);
+                if (variation == null)
+                    FrameworkMod.Log.Warning($"{TypeName}.{VariationName} was not found (game updated?); picking a mutation or moving a colour slider in the Nursery shows the game's pattern map on modded skins.");
+                else // first: a look's masks made from the pattern map (MaterialsModule's postfix) read the mod's
+                    harmony.Patch(variation, postfix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(AfterVariation)) { priority = Priority.First });
             }
             catch (Exception ex)
             {
                 FrameworkMod.Log.Error($"{TypeName}.{MethodName} could not be patched (game updated?); texture replacements, added skins' textures and animal events are off: {ex.GetBaseException().Message}");
             }
+        }
+
+        private static void BeforeFullSetup() => _inFullSetup = true;
+
+        // A finalizer, so a setup that throws does not leave the flag on.
+        private static void AfterFullSetup() => _inFullSetup = false;
+
+        /// <summary>
+        /// The Nursery's mutation buttons and colour sliders do not load the skin again: the game only calls
+        /// SetAnimalMaterialVariation, which puts its own pattern maps back. The mod's go on again. The animal holds them since
+        /// its full setup (a change of skin or sex always runs that), so no lease is taken here.
+        /// </summary>
+        private static void AfterVariation(object __0)
+        {
+            if (_inFullSetup || __0 == null) return;
+            try
+            {
+                RestorePatterns(__0);
+            }
+            catch (Exception ex)
+            {
+                FrameworkMod.Log.Error("A modded skin's pattern map could not be put back after a mutation or colour change: " + ex.Message);
+            }
+        }
+
+        private static void RestorePatterns(object animal)
+        {
+            var skinData = Read(SkinDataProperty, animal, "SkinData");
+            var addedSkin = SkinsModule.TryGet(skinData, out var modId, out var entry, out var directory);
+            if (!addedSkin && FrameworkMod.Replacements.Count == 0) return;
+            var renderers = Lods(animal);
+            if (renderers.Count == 0) return;
+            renderers[0].GetPropertyBlock(Block);
+            var changed = false;
+            foreach (var slot in PatternSlots)
+            {
+                var property = SkinSlotNames.Property(slot);
+                var current = Block.GetTexture(property);
+                if (current == null || !FrameworkMod.Replacements.TryGet(current.name, out var replacement)) continue;
+                var texture = TextureCache.Get(replacement, SkinSlotNames.KindOf(slot), TextureCache.IsSrgb(current, SkinSlotNames.KindOf(slot)));
+                if (texture == null || ReferenceEquals(texture, current)) continue;
+                Block.SetTexture(property, texture);
+                changed = true;
+            }
+            if (addedSkin)
+            {
+                var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
+                if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
+                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, held: null, pin: false, PatternSlots);
+                changed |= SetSkinTextures(modId, entry, directory, male, held: null, pin: false, PatternSlots);
+            }
+            if (changed)
+                foreach (var renderer in renderers) renderer.SetPropertyBlock(Block);
         }
 
         // __0: the animal (the extension method's 'this IAnimal'). Not object[] __args: HarmonyX writes the arguments back after
@@ -103,8 +169,8 @@ namespace Tyrant.Framework
                 var skinData = Read(SkinDataProperty, animal, "SkinData");
                 var pin = !(animal is Component);
                 if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
-                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, pin);
-                if (SetSkinTextures(modId, entry, directory, male, pin))
+                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, Held, pin);
+                if (SetSkinTextures(modId, entry, directory, male, Held, pin))
                 {
                     changed = true;
                     if (Announced.Add(entry.Key(modId) + (male ? "|male" : "|female")))
@@ -120,17 +186,18 @@ namespace Tyrant.Framework
             if (changed && addedSkin) MaterialsModule.AfterSkinTextures(animal);
         }
 
-        /// <summary>A skin's PNGs for one sex onto Block; true when it set any.</summary>
-        private static bool SetSkinTextures(string modId, SkinEntry entry, string directory, bool male, bool pin)
+        /// <summary>A skin's PNGs for one sex onto Block (only those in <paramref name="only"/>, when given); true when it set any.</summary>
+        private static bool SetSkinTextures(string modId, SkinEntry entry, string directory, bool male, List<string>? held, bool pin, string[]? only = null)
         {
             var files = male ? entry.Male : entry.Female;
             if (files == null) return false;
             var any = false;
             foreach (var pair in files)
             {
+                if (only != null && Array.IndexOf(only, pair.Key) < 0) continue;
                 var path = Path.Combine(directory, pair.Value);
                 if (!ModPaths.IsInside(path, directory)) continue;
-                var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), SkinSlotNames.IsSrgb(pair.Key), Held, pin);
+                var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), SkinSlotNames.IsSrgb(pair.Key), held, pin);
                 if (texture == null) continue;
                 Block.SetTexture(SkinSlotNames.Property(pair.Key), texture);
                 any = true;

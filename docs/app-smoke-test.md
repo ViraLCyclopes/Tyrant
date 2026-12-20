@@ -628,3 +628,6 @@ Needs the game. Steps marked **(game)** start the game.
      melanistic animal of the new skin has the same colours as one of the vanilla skin. The same with a mod installed by an
      older Tyrant and not reinstalled. Pattern colours in the app's preview match the game's in grey areas.
 203. **(game, ask first)** A mod that replaces a vanilla pattern or fur texture with its own unedited export changes nothing.
+204. **(game, ask first)** In the Nursery, pick a custom skin with its own pattern map and switch between normal, albino,
+     melanistic and leucistic, then drag the pattern and colour sliders: no patch of the body keeps its texture where the
+     skin's map is not black, and it looks the same after closing and reopening the Nursery.
