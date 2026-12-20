@@ -226,15 +226,19 @@ internal static class GameLooksCli
     }
 
     /// <summary>Every installed mod (uninstall): all refusals in one message, so one run names everything at stake.</summary>
-    public static void SettleAll(Workspace ws, GameInstall install, IGameLooksChoice choice, string action)
+    public static void SettleAll(Workspace ws, GameInstall install, IGameLooksChoice choice, string action) =>
+        SettleMany(ws, install, new GameMods().List(install).Select(m => m.Id), choice, action);
+
+    /// <summary>These mods (a batch install or remove): all refusals in one message. Ids that are not installed have nothing to settle.</summary>
+    public static void SettleMany(Workspace ws, GameInstall install, IEnumerable<string> ids, IGameLooksChoice choice, string action)
     {
         if (choice.DiscardGameLooks) return;
         var problems = new List<string>();
-        foreach (var mod in new GameMods().List(install))
+        foreach (var id in ids)
         {
             try
             {
-                SettleInstalled(ws, install, mod.Id, choice, action);
+                SettleInstalled(ws, install, id, choice, action);
             }
             catch (TyrantException ex) when (ex.Code == TyrantErrorCode.GameLooksPending)
             {

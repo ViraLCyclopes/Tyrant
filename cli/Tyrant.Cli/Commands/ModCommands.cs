@@ -245,9 +245,59 @@ public class GameLooksSettings : ModSettings, IGameLooksChoice
         BringInLooks && DiscardGameLooks ? Spectre.Console.ValidationResult.Error("Use --bring-in-looks or --discard-game-looks, not both.") : base.Validate();
 }
 
+/// <summary>What install and remove share: one mod id, several, or --all; and the looks choice of <see cref="GameLooksSettings"/>.</summary>
+public abstract class ModBatchSettings : WorkspaceSettings, IGameLooksChoice
+{
+    [CommandArgument(0, "[IDS]")]
+    [Description("One or more mod ids (their folder names), e.g. red-spot-carcharo.")]
+    public string[] Ids { get; set; } = [];
+
+    [CommandOption("--all")]
+    [Description("Every mod instead of the ones you name.")]
+    public bool All { get; set; }
+
+    [CommandOption("--bring-in-looks")]
+    [Description("First bring the looks made in the game into the workspace (the game's copy wins where both changed).")]
+    public bool BringInLooks { get; set; }
+
+    [CommandOption("--discard-game-looks")]
+    [Description("Let the looks made in the game go.")]
+    public bool DiscardGameLooks { get; set; }
+
+    /// <summary>The only mod named; null when there are several or --all, which run as a batch.</summary>
+    internal string? OnlyId => !All && Ids.Distinct(StringComparer.Ordinal).Count() == 1 ? Ids[0] : null;
+
+    public override Spectre.Console.ValidationResult Validate() =>
+        BringInLooks && DiscardGameLooks ? Spectre.Console.ValidationResult.Error("Use --bring-in-looks or --discard-game-looks, not both.")
+        : All && Ids.Length > 0 ? Spectre.Console.ValidationResult.Error("Give mod ids or --all, not both.")
+        : !All && Ids.Length == 0 ? Spectre.Console.ValidationResult.Error("Give one or more mod ids, or --all.")
+        : base.Validate();
+}
+
+internal static class ModBatchCli
+{
+    /// <summary>Runs the batch with a line per mod and a count at the end; <paramref name="done"/> is "Installed" or "Removed".</summary>
+    public static int Run(IReadOnlyList<string> ids, string done, Func<string, IReadOnlyList<string>> step)
+    {
+        var result = ModBatch.Run(ids, (id, _) =>
+        {
+            var warnings = step(id);
+            Console.WriteLine($"{id}: {done.ToLowerInvariant()}");
+            foreach (var warning in warnings) Console.WriteLine($"  WARN   {warning}");
+            return warnings;
+        });
+        var failed = result.Items.Where(i => i.Error is not null).ToList();
+        foreach (var item in failed) Console.WriteLine($"{item.Id}: not {done.ToLowerInvariant()}: {item.Error}");
+        if (result.Stopped is not null) Console.WriteLine($"Stopped: {result.Stopped} Not tried: {string.Join(", ", result.NotTried)}.");
+        var count = result.Items.Count - failed.Count;
+        Console.WriteLine($"{done} {count} mod{(count == 1 ? "" : "s")}.");
+        return failed.Count == 0 && result.NotTried.Count == 0 ? ExitCodes.Ok : count > 0 ? ExitCodes.Partial : ExitCodes.Error;
+    }
+}
+
 public sealed class ModInstallCommand : Command<ModInstallCommand.Settings>
 {
-    public sealed class Settings : GameLooksSettings
+    public sealed class Settings : ModBatchSettings
     {
         [CommandOption("--loader-zip <PATH>")]
         [Description("Use an already-downloaded MelonLoader.x64.zip (0.7.3) if MelonLoader has to be installed.")]
@@ -257,7 +307,8 @@ public sealed class ModInstallCommand : Command<ModInstallCommand.Settings>
     public override int Execute(CommandContext context, Settings settings)
     {
         var (ws, install) = CliServices.OpenWorkspace(settings);
-        var mod = ModProject.Open(ws, settings.Id);
+        if (settings.OnlyId is not { } id) return InstallMany(ws, install, settings);
+        var mod = ModProject.Open(ws, id);
         GameLooksCli.Settle(install, mod, settings, "installing it again");
         ModCli.RebuildStaleModels(ws, install, mod, measureHeadRigs: true);
         if (!ModCli.Print(ModCli.Check(ws, install, mod)))
@@ -265,26 +316,76 @@ public sealed class ModInstallCommand : Command<ModInstallCommand.Settings>
             Console.WriteLine("Fix the errors above, then install again.");
             return ExitCodes.Error;
         }
-        var launcher = CliServices.Launcher;
-        var componentDir = CliServices.GameModsDir;
-        if (ModLoaderInstaller.FrameworkStatus(install, componentDir) != FrameworkState.Current)
-        {
-            var zip = settings.LoaderZip;
-            if (zip is null && ModLoaderInstaller.NeedsLoader(install))
-            {
-                Console.WriteLine($"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version} ...");
-                using var http = new HttpClient();
-                zip = ModLoaderInstaller.DownloadAsync(http, Path.Combine(ws.CacheDir, "downloads"), CancellationToken.None).GetAwaiter().GetResult();
-            }
-            new ModLoaderInstaller(isGameRunning: launcher.IsRunning).Install(install, zip, componentDir);
-            Console.WriteLine("Installed or updated Tyrant's framework in the game.");
-        }
-        var cooker = ModCli.Cooker(ws, install, mod);
-        var warnings = new GameMods(launcher.IsRunning).Install(install, mod, staging => cooker.CookForInstall(mod, staging,
-            new SyncProgress(p => Console.WriteLine(p.Message))));
-        foreach (var warning in warnings) Console.WriteLine($"  WARN   {warning}");
+        EnsureFramework(ws, install, settings.LoaderZip);
+        foreach (var warning in CopyIn(ws, install, mod)) Console.WriteLine($"  WARN   {warning}");
         Console.WriteLine($"Installed '{mod.Id}' into {Path.Combine(ModLoaderInstaller.ModsDir(install), mod.Id)}. Start the game to see it; undo with 'tyrant mod remove {mod.Id}'.");
         return ExitCodes.Ok;
+    }
+
+    /// <summary>As the Mods tab installs the ticked mods: up to date ones are skipped unless they all are.</summary>
+    private static int InstallMany(Workspace ws, GameInstall install, Settings settings)
+    {
+        var inWorkspace = ModProject.Ids(ws).ToHashSet(StringComparer.Ordinal);
+        var ids = (settings.All ? ModProject.Ids(ws) : settings.Ids).Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count == 0)
+        {
+            Console.WriteLine("There are no mods in the workspace.");
+            return ExitCodes.Ok;
+        }
+        var game = new GameMods(CliServices.Launcher.IsRunning);
+        game.RefuseWhileRunning(install, "installing mods");
+        var upToDate = ids.Where(id => inWorkspace.Contains(id) && UpToDate(game, ws, install, id)).ToHashSet(StringComparer.Ordinal);
+        if (upToDate.Count < ids.Count)
+        {
+            foreach (var id in upToDate) Console.WriteLine($"{id}: already up to date, skipped");
+            ids.RemoveAll(upToDate.Contains);
+        }
+        GameLooksCli.SettleMany(ws, install, ids.Where(inWorkspace.Contains), settings, "installing it again");
+        EnsureFramework(ws, install, settings.LoaderZip);
+        return ModBatchCli.Run(ids, "Installed", id =>
+        {
+            var mod = ModProject.Open(ws, id);
+            ModCli.RebuildStaleModels(ws, install, mod, measureHeadRigs: true);
+            var check = ModCli.Check(ws, install, mod);
+            if (!check.Ok) throw new TyrantException(TyrantErrorCode.ModInvalid, string.Join(" ", check.Errors));
+            return check.Warnings.Concat(CopyIn(ws, install, mod)).ToList();
+        });
+    }
+
+    /// <summary>False for a mod that cannot be read, so the batch tries it and says why it failed.</summary>
+    private static bool UpToDate(GameMods game, Workspace ws, GameInstall install, string id)
+    {
+        try
+        {
+            return game.UpToDate(install, ModProject.Open(ws, id));
+        }
+        catch (Exception ex) when (ex is TyrantException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void EnsureFramework(Workspace ws, GameInstall install, string? loaderZip)
+    {
+        var componentDir = CliServices.GameModsDir;
+        if (ModLoaderInstaller.FrameworkStatus(install, componentDir) == FrameworkState.Current) return;
+        var zip = loaderZip;
+        if (zip is null && ModLoaderInstaller.NeedsLoader(install))
+        {
+            Console.WriteLine($"Downloading {ModLoaderInstaller.LoaderName} {ModLoaderInstaller.Version} ...");
+            using var http = new HttpClient();
+            zip = ModLoaderInstaller.DownloadAsync(http, Path.Combine(ws.CacheDir, "downloads"), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        new ModLoaderInstaller(isGameRunning: CliServices.Launcher.IsRunning).Install(install, zip, componentDir);
+        Console.WriteLine("Installed or updated Tyrant's framework in the game.");
+    }
+
+    /// <summary>Cooks the textures and copies the mod into the game; returns the install's warnings.</summary>
+    private static IReadOnlyList<string> CopyIn(Workspace ws, GameInstall install, ModProject mod)
+    {
+        var cooker = ModCli.Cooker(ws, install, mod);
+        return new GameMods(CliServices.Launcher.IsRunning).Install(install, mod, staging => cooker.CookForInstall(mod, staging,
+            new SyncProgress(p => Console.WriteLine(p.Message))));
     }
 }
 
@@ -301,15 +402,46 @@ public sealed class ModCookCommand : Command<ModSettings>
     }
 }
 
-public sealed class ModRemoveCommand : Command<GameLooksSettings>
+public sealed class ModRemoveCommand : Command<ModRemoveCommand.Settings>
 {
-    public override int Execute(CommandContext context, GameLooksSettings settings)
+    public sealed class Settings : ModBatchSettings
+    {
+        [CommandOption("--include-game-only")]
+        [Description("With --all: also remove mods that are only in the game. That deletes the only copy.")]
+        public bool IncludeGameOnly { get; set; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings)
     {
         var (ws, install) = CliServices.OpenWorkspace(settings);
-        GameLooksCli.SettleInstalled(ws, install, settings.Id, settings, "removing it");
-        new GameMods(CliServices.Launcher.IsRunning).Remove(install, settings.Id);
-        Console.WriteLine($"Removed '{settings.Id}' from the game.");
-        return ExitCodes.Ok;
+        var game = new GameMods(CliServices.Launcher.IsRunning);
+        if (settings.OnlyId is { } only)
+        {
+            GameLooksCli.SettleInstalled(ws, install, only, settings, "removing it");
+            game.Remove(install, only);
+            Console.WriteLine($"Removed '{only}' from the game.");
+            return ExitCodes.Ok;
+        }
+        var ids = (settings.All ? game.List(install).Select(m => m.Id) : settings.Ids).Distinct(StringComparer.Ordinal).ToList();
+        if (settings.All && !settings.IncludeGameOnly)
+        {
+            var inWorkspace = ModProject.Ids(ws).ToHashSet(StringComparer.Ordinal);
+            foreach (var id in ids.Where(id => !inWorkspace.Contains(id)))
+                Console.WriteLine($"{id}: only in the game, kept (removing it deletes the only copy; add --include-game-only to do that)");
+            ids.RemoveAll(id => !inWorkspace.Contains(id));
+        }
+        if (ids.Count == 0)
+        {
+            Console.WriteLine("There are no mods to remove from the game.");
+            return ExitCodes.Ok;
+        }
+        game.RefuseWhileRunning(install, "removing mods");
+        GameLooksCli.SettleMany(ws, install, ids, settings, "removing it");
+        return ModBatchCli.Run(ids, "Removed", id =>
+        {
+            game.Remove(install, id);
+            return [];
+        });
     }
 }
 
