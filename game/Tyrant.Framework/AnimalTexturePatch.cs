@@ -86,7 +86,7 @@ namespace Tyrant.Framework
                     var current = Block.GetTexture(slot.Property);
                     if (current == null || !FrameworkMod.Replacements.TryGet(current.name, out var replacement)) continue;
                     // Without a Component to follow, the texture is kept for good.
-                    var texture = TextureCache.Get(replacement, slot.Kind, Held, pin: !(animal is Component));
+                    var texture = TextureCache.Get(replacement, slot.Kind, TextureCache.IsSrgb(current, slot.Kind), Held, pin: !(animal is Component));
                     if (texture == null || ReferenceEquals(texture, current)) continue;
                     Block.SetTexture(slot.Property, texture);
                     changed = true;
@@ -130,7 +130,7 @@ namespace Tyrant.Framework
             {
                 var path = Path.Combine(directory, pair.Value);
                 if (!ModPaths.IsInside(path, directory)) continue;
-                var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), Held, pin);
+                var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), SkinSlotNames.IsSrgb(pair.Key), Held, pin);
                 if (texture == null) continue;
                 Block.SetTexture(SkinSlotNames.Property(pair.Key), texture);
                 any = true;

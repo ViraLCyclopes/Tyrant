@@ -31,6 +31,31 @@ namespace Tyrant.Framework.Core
     /// <summary>A mask from one channel of an image.</summary>
     public static class MaskChannel
     {
+        private static readonly float[] Linear = MakeLinear();
+
+        private static float[] MakeLinear()
+        {
+            var table = new float[256];
+            for (var i = 0; i < 256; i++)
+            {
+                var c = i / 255.0;
+                table[i] = (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4));
+            }
+            return table;
+        }
+
+        /// <summary>What a shader reads (0–1) from a byte of an image stored as a colour (sRGB), as the pattern maps are.</summary>
+        public static float FromSrgb(byte value) => Linear[value];
+
+        /// <summary>The image with red, green and blue as a shader reads them from a colour (sRGB) image; alpha as it is.</summary>
+        public static byte[] AsRead(byte[] rgba)
+        {
+            var result = (byte[])rgba.Clone();
+            for (var i = 0; i < result.Length; i++)
+                if (i % 4 != 3) result[i] = (byte)Math.Round(Linear[result[i]] * 255f);
+            return result;
+        }
+
         /// <summary>Grey RGBA (alpha 255) of <paramref name="channel"/> (r, g, b or a) of <paramref name="rgba"/>, inverted when asked.</summary>
         public static byte[] Extract(byte[] rgba, char channel, bool invert)
         {

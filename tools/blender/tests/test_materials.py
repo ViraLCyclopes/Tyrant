@@ -16,7 +16,7 @@ class MaterialTests(unittest.TestCase):
         group = mat.node_tree.nodes["PK Animal"]
         self.assertEqual(group.node_tree.name, materials.GROUP)
         self.assertEqual(mat.node_tree.nodes["diffuse"].image.colorspace_settings.name, "sRGB")
-        self.assertEqual(mat.node_tree.nodes["pattern"].image.colorspace_settings.name, "Non-Color")
+        self.assertEqual(mat.node_tree.nodes["pattern"].image.colorspace_settings.name, "sRGB")  # as the game reads it
         self.assertTrue(group.inputs["Diffuse"].is_linked)
         self.assertTrue(group.inputs["Diffuse Alpha"].is_linked)
         self.assertTrue(group.inputs["Pattern"].is_linked)

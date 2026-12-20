@@ -20,6 +20,16 @@ public class MaskChannelTests
     }
 
     [Fact]
+    public void A_colour_image_is_read_in_linear_light_and_its_alpha_as_stored()
+    {
+        var stored = new byte[] { 0, 128, 255, 128 };
+        Assert.Equal(new byte[] { 0, 55, 255, 128 }, MaskChannel.AsRead(stored));
+        Assert.Equal(new byte[] { 0, 128, 255, 128 }, stored);
+        Assert.InRange(MaskChannel.FromSrgb(128), 0.215f, 0.217f);
+        Assert.True(MaskChannel.FromSrgb(1) > 0f); // "above 0" still holds for the faintest pattern red
+    }
+
+    [Fact]
     public void Extract_leaves_its_input_alone_and_matches_in_place()
     {
         var input = (byte[])TwoPixels.Clone();

@@ -65,7 +65,8 @@ namespace Tyrant.Framework
         }
 
         /// <summary>The cooked texture, or null when the PNG must be used (not cooked, edited since, unsupported, unreadable).</summary>
-        public static Texture2D? Load(Replacement replacement, SlotKind kind)
+        /// <param name="srgb">How the slot reads it; the pack's own flag is not used: before 0.2.5 a pattern map was cooked as linear.</param>
+        public static Texture2D? Load(Replacement replacement, SlotKind kind, bool srgb)
         {
             if (!ByMod.TryGetValue(replacement.ModId, out var pack)) return null;
             if (pack.ByKey == null || !pack.ByKey.TryGetValue(Key(replacement.FilePath, kind), out var entry))
@@ -81,14 +82,14 @@ namespace Tyrant.Framework
                 NoteUncooked(pack);
                 return null;
             }
-            return Upload(pack, entry, replacement, "its PNG is used");
+            return Upload(pack, entry, replacement, srgb, "its PNG is used");
         }
 
         /// <summary>
         /// A slim install (Tyrant left the PNG out): the cooked texture without a fingerprint check; null, with the reason
         /// for the log when there is one, when the pack has no usable entry.
         /// </summary>
-        public static Texture2D? LoadWithoutSource(Replacement replacement, SlotKind kind, out string? reason)
+        public static Texture2D? LoadWithoutSource(Replacement replacement, SlotKind kind, bool srgb, out string? reason)
         {
             reason = null;
             if (!ByMod.TryGetValue(replacement.ModId, out var pack) || pack.ByKey == null || !pack.ByKey.TryGetValue(Key(replacement.FilePath, kind), out var entry))
@@ -98,17 +99,17 @@ namespace Tyrant.Framework
                 reason = $"; its cooked copy is {UnityTextureFormats.Name(entry.Format)}, which this graphics card cannot show (set it to DXT in Tyrant and reinstall)";
                 return null;
             }
-            return Upload(pack, entry, replacement, "it stays vanilla");
+            return Upload(pack, entry, replacement, srgb, "it stays vanilla");
         }
 
-        private static Texture2D? Upload(Pack pack, TexturePackEntry entry, Replacement replacement, string otherwise)
+        private static Texture2D? Upload(Pack pack, TexturePackEntry entry, Replacement replacement, bool srgb, string otherwise)
         {
             // The game's texture quality: the largest levels it leaves out are never read from the pack.
             var skip = TextureCache.LevelsToSkip(entry.Width, entry.Height, entry.MipCount, blocks: true);
             int width = TextureLimit.Side(entry.Width, skip), height = TextureLimit.Side(entry.Height, skip);
             var before = UnityTextureFormats.DataLength(entry.Format, entry.Width, entry.Height, skip);
             var length = entry.Length - before;
-            var texture = new Texture2D(width, height, (TextureFormat)entry.Format, entry.MipCount - skip, entry.Linear) { name = replacement.Texture };
+            var texture = new Texture2D(width, height, (TextureFormat)entry.Format, entry.MipCount - skip, !srgb) { name = replacement.Texture };
             try
             {
                 var data = texture.GetRawTextureData<byte>();

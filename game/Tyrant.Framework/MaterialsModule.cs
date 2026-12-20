@@ -1187,7 +1187,7 @@ namespace Tyrant.Framework
             var modId = ModOf(mask.File);
             var directory = ModDirectories.FirstOrDefault(m => m.Id == modId).Directory;
             var looseFirst = directory == null || MaterialFolders.IsMaterialImage(mask.File, directory);
-            FileMasks[mask] = file = TextureCache.Load(new Replacement(modId.Length > 0 ? modId : "Tyrant", "material mask", mask.File), SlotKind.Data, looseFirst);
+            FileMasks[mask] = file = TextureCache.Load(new Replacement(modId.Length > 0 ? modId : "Tyrant", "material mask", mask.File), SlotKind.Data, srgb: false, looseFirst);
             return file;
         }
 
@@ -1364,7 +1364,7 @@ namespace Tyrant.Framework
             if (files == null || modId == null || directory == null || !files.TryGetValue(slot, out var file)) return false;
             var path = Path.Combine(directory, file);
             if (!ModPaths.IsInside(path, directory)) return false;
-            texture = TextureCache.Get(new Replacement(modId, $"{entry!.Key(modId)}:{slot}", Path.GetFullPath(path)), SkinSlotNames.KindOf(slot));
+            texture = TextureCache.Get(new Replacement(modId, $"{entry!.Key(modId)}:{slot}", Path.GetFullPath(path)), SkinSlotNames.KindOf(slot), SkinSlotNames.IsSrgb(slot));
             return true;
         }
 

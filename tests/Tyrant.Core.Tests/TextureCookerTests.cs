@@ -43,6 +43,27 @@ public class TextureCookerTests
     }
 
     [Fact]
+    public void A_pattern_map_is_a_mask_the_game_reads_as_a_colour()
+    {
+        var board = Image(16, 16, (x, y) => { var v = (byte)((x + y) % 2 * 255); return (v, v, v, (byte)255); }); // one pixel black, one white
+
+        var pattern = TextureCooker.Cook(board, 16, 16, SlotKind.Data, TextureCompression.Auto, srgbMask: true);
+        var mask = TextureCooker.Cook(board, 16, 16, SlotKind.Data, TextureCompression.Auto);
+
+        Assert.Equal((false, UnityTextureFormats.Dxt1), (pattern.Linear, pattern.Format));
+        Assert.True(mask.Linear);
+        Assert.InRange(Level1(pattern).r, 180, 196); // half the light, as sRGB
+        Assert.InRange(Level1(mask).r, 120, 136);
+    }
+
+    private static ColorRgba32 Level1(CookedTexture t)
+    {
+        var skip = (int)UnityTextureFormats.DataLength(t.Format, t.Width, t.Height, 1);
+        var bytes = (int)UnityTextureFormats.DataLength(t.Format, t.Width / 2, t.Height / 2, 1);
+        return new BcDecoder().DecodeRaw(t.Data[skip..(skip + bytes)], t.Width / 2, t.Height / 2, CompressionFormat.Bc1)[0];
+    }
+
+    [Fact]
     public void Odd_and_non_square_sizes_are_scaled_up_to_multiples_of_4_with_a_full_chain()
     {
         var cooked = TextureCooker.Cook(Image(6, 10, (x, y) => ((byte)(x * 40), (byte)(y * 25), 0, 255)), 6, 10, SlotKind.Color, TextureCompression.Auto);

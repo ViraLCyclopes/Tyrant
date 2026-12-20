@@ -63,6 +63,21 @@ public class ColorPreviewTests
     }
 
     [Fact]
+    public void A_grey_in_the_pattern_map_counts_as_the_games_shader_reads_it()
+    {
+        // The game stores pattern maps as colour images: 128 is read as 0.216, not 0.5.
+        var maps = new PreviewMaps(2, 1, Fill(2, 0, 0, 0), [128, 0, 0, 255, 255, 128, 0, 255], null);
+
+        var blend = ColorPreview.Render(maps, Set("#000000", "#ffffff", softness: 1), null, new Random(1));
+        var secondary = Set("#000000");
+        secondary.Secondary = [Parse("#ffffff")];
+        var green = ColorPreview.Render(maps, secondary, null, new Random(1));
+
+        Assert.InRange(Pixel(blend, 0).R, (byte)53, (byte)57);
+        Assert.InRange(Pixel(green, 1).R, (byte)53, (byte)57);
+    }
+
+    [Fact]
     public void Strength_blends_the_colour_over_the_texture()
     {
         var maps = new PreviewMaps(1, 1, Fill(1, 0, 0, 0), Fill(1, 255, 0, 0), null);
