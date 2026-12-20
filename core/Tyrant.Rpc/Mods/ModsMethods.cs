@@ -73,9 +73,11 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
         return jobs.Start($"Install {p.Id}", (progress, ct) =>
         {
             var check = CheckForInstall(ws, install, mod, progress);
+            if (!check.Ok)
+                throw new TyrantException(TyrantErrorCode.ModInvalid, $"'{p.Id}' has problems, so it was not installed: {string.Join(" ", check.Errors)}");
             EnsureFramework(ws, install, progress, ct);
             var warnings = CopyIn(ws, install, mod, progress, ct);
-            return new ModInstallResult($"Installed '{p.Id}' into the game. Start the game to see it.", check.Concat(warnings).ToList());
+            return new ModInstallResult($"Installed '{p.Id}' into the game. Start the game to see it.", check.Warnings.Concat(warnings).ToList());
         });
     }
 
@@ -96,21 +98,19 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
                 var part = new PartProgress(progress, framework + share * at, share, total == 1 ? "" : $"{at + 1} of {total}: ");
                 var mod = ModProject.Open(ws, id);
                 var check = CheckForInstall(ws, install, mod, part);
+                if (!check.Ok) throw new TyrantException(TyrantErrorCode.ModInvalid, string.Join(" ", check.Errors));
                 ct.ThrowIfCancellationRequested();
-                return check.Concat(CopyIn(ws, install, mod, part, ct)).ToList();
+                return check.Warnings.Concat(CopyIn(ws, install, mod, part, ct)).ToList();
             }, ct);
         });
     }
 
-    /// <summary>Checks the mod as Install does (models whose file changed are built again first); throws on errors, returns the warnings.</summary>
-    private IReadOnlyList<string> CheckForInstall(Workspace ws, GameInstall install, ModProject mod, IProgress<JobProgress> progress)
+    /// <summary>The check before an install: models whose file changed are built again first.</summary>
+    private ModCheckResult CheckForInstall(Workspace ws, GameInstall install, ModProject mod, IProgress<JobProgress> progress)
     {
         progress.Report(new JobProgress(0.05, $"Checking {mod.Id}"));
         RebuildStaleModels(ws, install, mod, measureHeadRigs: true);
-        var check = CheckMod(ws, install, mod);
-        if (!check.Ok)
-            throw new TyrantException(TyrantErrorCode.ModInvalid, $"'{mod.Id}' has problems, so it was not installed: {string.Join(" ", check.Errors)}");
-        return check.Warnings;
+        return CheckMod(ws, install, mod);
     }
 
     private void EnsureFramework(Workspace ws, GameInstall install, IProgress<JobProgress> progress, CancellationToken ct)

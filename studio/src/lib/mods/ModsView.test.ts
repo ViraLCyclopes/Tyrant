@@ -325,3 +325,86 @@ describe('ModsView', () => {
     await waitFor(() => expect(rpc.callsTo('textures.extract')[0]?.params).toEqual({ pack: 'C:\\m\\textures.tpack', out: 'C:\\out' }));
   });
 });
+
+describe('ModsView selection', () => {
+  const tick = async (name: string) => fireEvent.click(await screen.findByRole('checkbox', { name }));
+  const install = () => screen.getByRole('button', { name: 'Install selected mods to the game' });
+  const remove = () => screen.getByRole('button', { name: 'Remove selected mods from the game' });
+  const three = () => [row({ id: 'red', name: 'Red' }), row({ id: 'blue', name: 'Blue', state: 'installed', enabled: true }), row({ id: 'old', name: 'Old', state: 'gameOnly', enabled: true })];
+
+  it('selects all mods, and shows when only some are', async () => {
+    const { session } = setup(three(), true);
+    renderWith(ModsView, session);
+    const all = (await screen.findByRole('checkbox', { name: 'Select all mods' })) as HTMLInputElement;
+
+    await fireEvent.click(all);
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    for (const name of ['Red', 'Blue', 'Old']) expect(screen.getByRole('checkbox', { name: `Select ${name}` })).toBeChecked();
+
+    await tick('Select Blue');
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
+
+    await fireEvent.click(all);
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    await fireEvent.click(all);
+    expect(screen.getByText('0 selected')).toBeInTheDocument();
+  });
+
+  it('offers only what the selected mods allow', async () => {
+    const { session } = setup(three(), true);
+    renderWith(ModsView, session);
+    await screen.findByText('Red');
+    expect([install(), remove()].map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
+
+    await tick('Select Old'); // only in the game
+    expect([install(), remove()].map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, false]);
+    await tick('Select Old');
+    await tick('Select Red'); // not installed
+    expect([install(), remove()].map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, true]);
+  });
+
+  it('installs the selected mods and leaves the failed one selected', async () => {
+    const { rpc, session } = setup([row({ id: 'red', name: 'Red' }), row({ id: 'blue', name: 'Blue' }), row({ id: 'green', name: 'Green' })], true);
+    rpc.on('mods.installMany', () => ({ items: [{ id: 'red', error: null, warnings: [] }, { id: 'blue', error: 'broken', warnings: [] }], notTried: [], stopped: null }));
+    renderWith(ModsView, session);
+    await tick('Select Red');
+    await tick('Select Blue');
+
+    await fireEvent.click(install());
+
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select Blue' })).toBeChecked();
+    expect(rpc.callsTo('mods.installMany')[0]?.params).toEqual({ ids: ['red', 'blue'] });
+    await waitFor(() => expect(rpc.callsTo('mods.list').length).toBeGreaterThan(1));
+  });
+
+  it('removes the selected mods; one that left the list is no longer selected', async () => {
+    const mods = [row({ id: 'blue', name: 'Blue', state: 'installed', enabled: true }), row({ id: 'old', name: 'Old', state: 'gameOnly', enabled: true })];
+    const { rpc, session } = setup(mods, true);
+    rpc.on('mods.removeMany', () => {
+      mods.splice(1, 1);
+      return { items: [{ id: 'blue', error: 'in use', warnings: [] }, { id: 'old', error: 'left behind', warnings: [] }], notTried: [], stopped: null };
+    });
+    renderWith(ModsView, session);
+    await tick('Select all mods');
+
+    await fireEvent.click(remove());
+
+    await waitFor(() => expect(screen.queryByText('Old')).toBeNull());
+    expect(rpc.callsTo('mods.removeMany')[0]?.params).toEqual({ ids: ['blue', 'old'] });
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+  });
+
+  it('keeps the selection when the question is declined', async () => {
+    const { platform, session } = setup(three(), true);
+    platform.confirmAnswer = false;
+    renderWith(ModsView, session);
+    await tick('Select Red');
+
+    await fireEvent.click(install());
+
+    await waitFor(() => expect(platform.confirms).toHaveLength(1));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+  });
+});

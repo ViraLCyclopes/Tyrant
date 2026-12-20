@@ -3,6 +3,7 @@
   import type { ModCheckReport, ModRow, ModsListResult } from '$lib/rpc/types.gen';
   import { getTab } from '$lib/shell/tab.svelte';
   import { getSession } from '$lib/stores/session.svelte';
+  import { installMods, removeMods } from './bulkActions';
   import CleanSkins from './CleanSkins.svelte';
   import DeleteModDialog from './DeleteModDialog.svelte';
   import { bringInLooks, copyFromGame, deleteMod, extractTextures, importModZip, installAria, installLabel, installMod, removeFromGame, restoreCutouts as restoreModCutouts } from './modActions';
@@ -29,6 +30,23 @@
       deletingBusy = false;
     }
   }
+
+  // The first column: which mods the buttons above the list act on. (The On column is the game's own switch per mod.)
+  let selected = $state<Record<string, boolean>>({});
+  const ticked = $derived((list?.mods ?? []).filter((row) => selected[row.id]));
+  const allTicked = $derived(!!list?.mods.length && ticked.length === list.mods.length);
+
+  function selectAll(on: boolean) {
+    selected = on ? Object.fromEntries((list?.mods ?? []).map((row) => [row.id, true])) : {};
+  }
+
+  /** Installs or removes the ticked mods; the ones that did not work out stay ticked, for another go. */
+  async function runOnTicked(action: () => Promise<string[] | null>) {
+    const left = await action();
+    if (left) selected = Object.fromEntries(left.map((id) => [id, true]));
+    await refresh();
+  }
+
   let updating = $state(false);
   let updateMessage = $state('');
   let updateProblems = $state<string[]>([]);
@@ -178,11 +196,17 @@
 {/if}
 
 {#if list?.mods.length}
-  <table class="grid">
-    <thead><tr><th>Mod</th><th>Version</th><th>Content</th><th>State</th><th>On</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <div class="bulk">
+    <span role="status">{ticked.length} selected</span>
+    <button aria-label="Install selected mods to the game" onclick={() => runOnTicked(() => installMods(session, tab, ticked, list!.frameworkInstalled))} disabled={session.busy || !ticked.some((row) => row.state !== 'gameOnly')}>Install to game</button>
+    <button aria-label="Remove selected mods from the game" onclick={() => runOnTicked(() => removeMods(session, tab, ticked))} disabled={session.busy || !ticked.some((row) => row.state !== 'notInstalled')}>Remove from game</button>
+  </div>
+  <table class="grid list">
+    <thead><tr><th><input type="checkbox" aria-label="Select all mods" checked={allTicked} indeterminate={ticked.length > 0 && !allTicked} onchange={(e) => selectAll(e.currentTarget.checked)} /></th><th>Mod</th><th>Version</th><th>Content</th><th>State</th><th>On</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>
       {#each list.mods as row (row.id)}
-        <tr>
+        <tr class:selected={selected[row.id]}>
+          <td><input type="checkbox" aria-label="Select {row.name}" checked={!!selected[row.id]} onchange={(e) => (selected[row.id] = e.currentTarget.checked)} /></td>
           <td><strong>{row.name}</strong>{#if row.name !== row.id} <span class="hint">{row.id}</span>{/if}{#if row.error}<div class="warn">{row.error}</div>{/if}{#each row.clashes ?? [] as clash (clash)}<div class="hint">{clash}</div>{/each}{#each row.usesSpeciesFrom ?? [] as use (use.modId)}<div class="hint">Uses species from: {use.modName ?? use.modId}{#if !use.installed || !use.enabled} <span class="warn">({use.installed ? 'off' : 'not installed'} — {use.skins} {use.skins === 1 ? 'skin' : 'skins'} skipped)</span>{/if}</div>{/each}</td>
           <td>{row.version}</td>
           <td>{summary(row)}</td>
@@ -213,7 +237,7 @@
         </tr>
         {#if checks[row.id]}
           <tr class="check">
-            <td colspan="6">
+            <td colspan="7">
               {#each checks[row.id].errors as error (error)}<div class="warn">{error}</div>{/each}
               {#each checks[row.id].warnings as warning (warning)}<div class="hint">{warning}</div>{/each}
               {#if !checks[row.id].errors.length && !checks[row.id].warnings.length}<div class="hint">No problems found.</div>{/if}
@@ -237,4 +261,8 @@
 <style>
   .new { gap: 8px; margin: 12px 0; }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* Stays in view while a long list scrolls, with the table's own sticky header below it; -20px: the tab's top padding (TabScope). */
+  .bulk { position: sticky; top: -20px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 44px; background: var(--bg); }
+  .bulk span { min-width: 80px; }
+  table.list thead th { top: 24px; }
 </style>

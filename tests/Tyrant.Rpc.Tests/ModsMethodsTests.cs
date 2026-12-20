@@ -178,6 +178,22 @@ public class ModsMethodsTests
     }
 
     [Fact]
+    public async Task Installing_many_gives_a_mods_problems_as_its_error()
+    {
+        using var game = new FakeGame();
+        var (h, ws) = await Opened(game, withLoaderZip: true);
+        await h.Call("mods.create", new { id = "red-spot" });
+        await h.Call("mods.replace", new { id = "red-spot", texture = Texture.Name, png = Png(ws) });
+        File.Delete(Path.Combine(ws, "mods", "red-spot", "textures", "T_carcharodontosaurus_alt1_male_D.png"));
+        var problem = (await h.Call("mods.check", new { id = "red-spot" })).GetProperty("errors")[0].GetString();
+
+        var result = await h.RunJob("mods.installMany", new { ids = new[] { "red-spot" } });
+
+        Assert.Equal(problem, result.GetProperty("items")[0].GetProperty("error").GetString()); // the app says which mod and that it was not installed
+        Assert.False(File.Exists(InGame(game, "red-spot")));
+    }
+
+    [Fact]
     public async Task Installing_many_with_the_game_running_changes_nothing()
     {
         using var game = new FakeGame();
