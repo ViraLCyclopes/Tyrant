@@ -631,3 +631,6 @@ Needs the game. Steps marked **(game)** start the game.
 204. **(game, ask first)** In the Nursery, pick a custom skin with its own pattern map and switch between normal, albino,
      melanistic and leucistic, then drag the pattern and colour sliders: no patch of the body keeps its texture where the
      skin's map is not black, and it looks the same after closing and reopening the Nursery.
+205. **(app, ask first)** Mods tab: tick every mod with the top box → **Install to game**: one question, one progress bar, and
+     mods that are up to date are skipped. Edit two mods, install again and **Cancel** during the second: the first is
+     installed, the second stays ticked. Tick a few and **Remove from game**: a mod that is only in the game is named first.
