@@ -118,6 +118,12 @@ namespace Tyrant.Framework.Core
             slot.EndsWith("iffuse", StringComparison.OrdinalIgnoreCase) ? SlotKind.Color
             : slot.EndsWith("ormal", StringComparison.OrdinalIgnoreCase) ? SlotKind.Normal
             : SlotKind.Data;
+
+        /// <summary>
+        /// True for a slot the game stores as a colour (sRGB) image: the diffuse and, although it is a mask, the pattern map. The
+        /// shader then reads a grey of 128 as 0.22, not 0.5. Normal, extra and fur maps are read as stored.
+        /// </summary>
+        public static bool IsSrgb(string slot) => KindOf(slot) == SlotKind.Color || slot.EndsWith("attern", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>One added skin: a copy of a vanilla skin (Base) with the mod's PNGs per sex and slot.</summary>

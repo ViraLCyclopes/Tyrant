@@ -35,6 +35,9 @@ namespace Tyrant.Framework
         private static float _nextSweep;
         private static int _notedLimit;
 
+        /// <summary>How a replacement of <paramref name="current"/> is read: as the game's own texture is (a few of its masks are stored as colours).</summary>
+        public static bool IsSrgb(Texture current, SlotKind kind) => kind != SlotKind.Normal && current.isDataSRGB;
+
         /// <summary>
         /// How many of a mod texture's largest levels the game's texture quality leaves out (<see cref="TextureLimit"/>): Unity
         /// applies that setting to the game's own textures but not to one made by a script. Read at each load, so a texture
@@ -69,12 +72,13 @@ namespace Tyrant.Framework
         /// masks made from a skin's map do). <paramref name="pin"/> keeps it for good: for the game's own materials, whose
         /// copies cannot be followed.
         /// </summary>
-        public static Texture2D? Get(Replacement replacement, SlotKind kind, List<string>? held = null, bool pin = false)
+        /// <param name="srgb">The game reads this slot's image as a colour (<see cref="SkinSlotNames.IsSrgb"/>).</param>
+        public static Texture2D? Get(Replacement replacement, SlotKind kind, bool srgb, List<string>? held = null, bool pin = false)
         {
-            var key = replacement.FilePath + "|" + kind;
+            var key = replacement.FilePath + "|" + kind + (srgb ? "|srgb" : "");
             if (!Cache.TryGetValue(key, out var texture))
             {
-                texture = Load(replacement, kind, looseFirst: false);
+                texture = Load(replacement, kind, srgb, looseFirst: false);
                 Cache[key] = texture; // a failure is remembered too, so it is reported once
             }
             if (texture == null) return null;
@@ -129,11 +133,11 @@ namespace Tyrant.Framework
         /// Builds the texture without caching it: the caller owns (and destroys) it. With <paramref name="looseFirst"/> a PNG on
         /// disk wins over the cooked pack entry: an image saved in game is newer than the mod's cooked copy.
         /// </summary>
-        public static Texture2D? Load(Replacement replacement, SlotKind kind, bool looseFirst)
+        public static Texture2D? Load(Replacement replacement, SlotKind kind, bool srgb, bool looseFirst)
         {
             try
             {
-                return Build(replacement, kind, looseFirst);
+                return Build(replacement, kind, srgb, looseFirst);
             }
             catch (Exception ex)
             {
@@ -142,23 +146,23 @@ namespace Tyrant.Framework
             }
         }
 
-        private static Texture2D? Build(Replacement replacement, SlotKind kind, bool looseFirst)
+        private static Texture2D? Build(Replacement replacement, SlotKind kind, bool srgb, bool looseFirst)
         {
             var file = Path.GetFileName(replacement.FilePath);
             if (!File.Exists(replacement.FilePath))
             {
                 // A slim install: Tyrant left the PNG out because the pack holds it.
-                var packed = TexturePacks.LoadWithoutSource(replacement, kind, out var reason);
+                var packed = TexturePacks.LoadWithoutSource(replacement, kind, srgb, out var reason);
                 if (packed != null) return packed;
                 FrameworkMod.Log.Error($"{replacement.ModId}: file {file} is missing{reason} — reinstall the mod from Tyrant; {replacement.Texture} stays vanilla.");
                 return null;
             }
 
-            var cooked = looseFirst ? null : TexturePacks.Load(replacement, kind);
+            var cooked = looseFirst ? null : TexturePacks.Load(replacement, kind, srgb);
             if (cooked != null) return cooked;
 
             // Not cooked: decode the PNG straight into a texture and work on Unity's own buffer (no managed pixel copies).
-            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, kind != SlotKind.Color) { name = replacement.Texture };
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, !srgb) { name = replacement.Texture };
             try
             {
                 if (!texture.LoadImage(File.ReadAllBytes(replacement.FilePath), false))
@@ -168,7 +172,7 @@ namespace Tyrant.Framework
                     return null;
                 }
                 if (kind == SlotKind.Normal) PackNormals(texture, replacement, file);
-                texture = Reduced(texture, linear: kind != SlotKind.Color);
+                texture = Reduced(texture, linear: !srgb);
                 NoteFur(texture, replacement.Texture, (int)texture.format, texture.width, texture.height, texture.GetRawTextureData<byte>());
                 if (texture.width % 4 == 0 && texture.height % 4 == 0) texture.Compress(true); // DXT5 (RGBA source)
                 else FrameworkMod.Log.Warning($"{replacement.ModId}: {file} is {texture.width}x{texture.height}; sizes divisible by 4 use less memory.");

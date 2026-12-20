@@ -134,6 +134,10 @@ A skin can set its own colours in a `colors` section. Every part is optional; an
 **Painting the maps:**
 - **Pattern red:** 0 keeps the texture, so leave mouth, claws and eyes black. Dark grey takes colour `a`, light grey takes colour `b`.
 - **Pattern green:** marks the secondary-colour areas.
+- **Greys in a pattern map** count for less than they look: the game stores pattern maps as colour (sRGB) images, so a grey
+  of 128 is 22%, 188 is 50% and 255 is 100%. An area is fully colour `b` once its red reaches `softness` (with 0.25, a grey
+  of 137). Tyrant reads a mod's pattern map the same way since framework 0.2.5; older versions took 128 as 50%, which made
+  greys lean towards colour `b` and the secondary colour too strong.
 - **Extra red:** smoothness. Above about 90% (230) is treated as **eyes**, so keep skin below that. Check warns otherwise.
 - **Extra green:** ambient occlusion.
 - **Blue and alpha** of both maps are unused.

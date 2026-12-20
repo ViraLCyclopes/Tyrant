@@ -7,7 +7,8 @@ using Tyrant.Framework.Core;
 
 namespace Tyrant.Core.Textures;
 
-public sealed record CookTarget(string File, SlotKind Kind, TextureCompression Mode);
+/// <param name="SrgbMask">A pattern map: a mask the game stores as a colour image (<see cref="SkinSlotNames.IsSrgb"/>).</param>
+public sealed record CookTarget(string File, SlotKind Kind, TextureCompression Mode, bool SrgbMask = false);
 
 public sealed record TextureEstimate(string File, SlotKind Kind, TextureCompression Mode, bool Override, int Format, int Width, int Height, long Bytes);
 
@@ -35,9 +36,9 @@ public sealed class ModTextureCooker(string cacheDir, Func<string, SlotKind?>? r
     public static string CacheDirOf(Workspace ws) => Path.Combine(ws.CacheDir, "cooked-textures");
 
     /// <summary>The cache file a PNG with these bytes cooks to as this kind and mode.</summary>
-    private static string CachePath(string cacheDir, byte[] png, SlotKind kind, TextureCompression mode)
+    private static string CachePath(string cacheDir, byte[] png, SlotKind kind, TextureCompression mode, bool srgbMask)
     {
-        var key = $"{Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant()}-{(int)kind}-{TextureCompressions.Name(mode)}-v{TextureCooker.Version}";
+        var key = $"{Convert.ToHexString(SHA256.HashData(png)).ToLowerInvariant()}-{(int)kind}{(srgbMask ? "s" : "")}-{TextureCompressions.Name(mode)}-v{TextureCooker.Version}";
         return Path.Combine(cacheDir, key[..2], key + ".tpack");
     }
 
@@ -47,7 +48,7 @@ public sealed class ModTextureCooker(string cacheDir, Func<string, SlotKind?>? r
     /// </summary>
     public static void Seed(string cacheDir, string png, Stream pack, TexturePackEntry entry)
     {
-        var path = CachePath(cacheDir, File.ReadAllBytes(png), entry.Kind, entry.Mode);
+        var path = CachePath(cacheDir, File.ReadAllBytes(png), entry.Kind, entry.Mode, entry.Kind == SlotKind.Data && !entry.Linear);
         var copy = new TexturePackEntry
         {
             Source = entry.Source, Kind = entry.Kind, Mode = entry.Mode, Format = entry.Format, Linear = entry.Linear,
@@ -116,18 +117,19 @@ public sealed class ModTextureCooker(string cacheDir, Func<string, SlotKind?>? r
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var targets = new List<CookTarget>();
-        void Add(string file, SlotKind kind)
+        void Add(string file, SlotKind kind, bool srgb = false)
         {
             if (string.IsNullOrWhiteSpace(file)) return;
             var normal = Normal(file);
-            if (seen.Add(normal + "|" + kind)) targets.Add(new CookTarget(normal, kind, manifest.Textures.For(normal)));
+            if (seen.Add(normal + "|" + kind)) targets.Add(new CookTarget(normal, kind, manifest.Textures.For(normal), srgb && kind == SlotKind.Data));
         }
         foreach (var skin in manifest.Skins)
             foreach (var slots in new[] { skin.Male, skin.Female })
                 foreach (var (slot, file) in slots ?? new Dictionary<string, string>())
-                    Add(file, SkinSlotNames.KindOf(slot));
+                    Add(file, SkinSlotNames.KindOf(slot), SkinSlotNames.IsSrgb(slot));
         foreach (var r in manifest.Replace)
-            Add(r.File, replacementKind?.Invoke(r.Texture) ?? (NormalMap.IsCandidate(r.Texture) ? SlotKind.Normal : MaterialSwap.KindOf(r.Texture)));
+            Add(r.File, replacementKind?.Invoke(r.Texture) ?? (NormalMap.IsCandidate(r.Texture) ? SlotKind.Normal : MaterialSwap.KindOf(r.Texture)),
+                srgb: r.Texture.Contains("pattern", StringComparison.OrdinalIgnoreCase)); // in game the replaced texture itself decides
         foreach (var mask in MaskFiles(manifest)) Add(mask, SlotKind.Data);
         return targets;
     }
@@ -252,7 +254,7 @@ public sealed class ModTextureCooker(string cacheDir, Func<string, SlotKind?>? r
         {
             throw new TyrantException(TyrantErrorCode.ModInvalid, $"{t.File} could not be read ({ex.Message}); is it open in another program?");
         }
-        var path = CachePath(cacheDir, bytes, t.Kind, t.Mode);
+        var path = CachePath(cacheDir, bytes, t.Kind, t.Mode, t.SrgbMask);
         if (File.Exists(path))
         {
             try
@@ -268,7 +270,7 @@ public sealed class ModTextureCooker(string cacheDir, Func<string, SlotKind?>? r
         {
             using var input = new MemoryStream(bytes);
             var image = StbImageSharp.ImageResult.FromStream(input, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
-            cooked = TextureCooker.Cook(image.Data, image.Width, image.Height, t.Kind, t.Mode, texconv, () => { fellBack = true; slower(); }, ct);
+            cooked = TextureCooker.Cook(image.Data, image.Width, image.Height, t.Kind, t.Mode, texconv, () => { fellBack = true; slower(); }, ct, t.SrgbMask);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

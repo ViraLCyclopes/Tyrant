@@ -89,7 +89,7 @@ public static class MaterialPreview
             else if (mask.From is not null
                      && (skinId is not null ? SlotImage(mod, skinId, sex, mask.From) ?? Decode(vanillaMap?.Invoke(mask.From))
                          : vanillaSkin is not null ? Decode(vanillaMap?.Invoke(mask.From)) : null) is { } slot)
-                maskFile = WritePng(outDir, MaskChannel.Extract(slot.Data, mask.Channel, mask.Invert), slot.Width, slot.Height);
+                maskFile = WritePng(outDir, MaskChannel.Extract(SkinSlotNames.IsSrgb(mask.From) ? MaskChannel.AsRead(slot.Data) : slot.Data, mask.Channel, mask.Invert), slot.Width, slot.Height);
         }
         else if (game?.Mask is { } gameMask) maskFile = exportTexture(gameMask);
 

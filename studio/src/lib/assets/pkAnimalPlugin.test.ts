@@ -38,6 +38,13 @@ describe('PkAnimalPlugin', () => {
     expect(source.indexOf('#include<pbrBlockNormalFinal>')).toBeGreaterThan(source.indexOf('void main'));
   });
 
+  it('reads the pattern map as a colour image, like the game, before using it', () => {
+    const glsl = code.CUSTOM_FRAGMENT_UPDATE_ALBEDO;
+    const decoded = glsl.indexOf('pkPattern.rgb = toLinearSpace(pkPattern.rgb)');
+    expect(decoded).toBeGreaterThan(0);
+    expect(decoded).toBeLessThan(glsl.indexOf('pkPattern.r >'));
+  });
+
   it("a material smoothness multiplies the extra map's, which it never flattens", () => {
     const glsl = code.CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS;
     expect(glsl.indexOf('pkIrid2.y')).toBeGreaterThan(glsl.indexOf('pkExtraSampler'));

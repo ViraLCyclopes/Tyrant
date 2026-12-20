@@ -117,7 +117,9 @@ export class PkAnimalPlugin extends MaterialPluginBase {
           vec3 pkColor = toGammaSpace(surfaceAlbedo);
           float pkStrength = pkFlags.w;
           #if defined(PK_PATTERN) && defined(MAINUV1)
+            // The game stores pattern maps as colour (sRGB) images: its shader reads a grey of 128 as 0.22.
             vec4 pkPattern = texture2D(pkPatternSampler, vMainUV1);
+            pkPattern.rgb = toLinearSpace(pkPattern.rgb);
             if (pkPattern.r > 0.0) {
               pkColor = pkShift(pkColor, pkShape.y, pkShape.z, pkShape.w);
               if (pkFlags.x > 0.5) pkColor = mix(pkColor, mix(pkColorA, pkColorB, clamp(pkPattern.r / pkShape.x, 0.0, 1.0)), pkStrength);

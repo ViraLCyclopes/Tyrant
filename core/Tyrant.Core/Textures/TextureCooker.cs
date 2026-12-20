@@ -31,13 +31,15 @@ public static class TextureCooker
 
     /// <param name="rgba">Top row first, 4 bytes per pixel; not changed.</param>
     /// <param name="texconv">Runs BC7 on the graphics card; null for the copy shipped with Tyrant.</param>
+    /// <param name="srgbMask">A mask the game stores as a colour image (a pattern map): its mips average in linear light, and it is not linear.</param>
     /// <param name="slower">Called when BC7 cannot use texconv and falls back to BCnEncoder (much slower).</param>
     public static CookedTexture Cook(byte[] rgba, int width, int height, SlotKind kind, TextureCompression mode,
-        Texconv? texconv = null, Action? slower = null, CancellationToken ct = default)
+        Texconv? texconv = null, Action? slower = null, CancellationToken ct = default, bool srgbMask = false)
     {
         ct.ThrowIfCancellationRequested();
+        var srgb = kind == SlotKind.Color || srgbMask;
         var pixels = (byte[])rgba.Clone();
-        var filter = kind == SlotKind.Color ? MipFilter.Srgb : MipFilter.Plain;
+        var filter = srgb ? MipFilter.Srgb : MipFilter.Plain;
         if (kind == SlotKind.Normal)
         {
             var shape = NormalMaps.Classify(pixels);
@@ -51,7 +53,7 @@ public static class TextureCooker
         var data = format == UnityTextureFormats.Bc7
             ? Bc7(levels, texconv ?? Texconv.Default, slower, ct)
             : Encode(levels, format, CompressionQuality.Balanced, ct);
-        return new CookedTexture(format, kind != SlotKind.Color, width, height, levels.Count, data);
+        return new CookedTexture(format, !srgb, width, height, levels.Count, data);
     }
 
     /// <summary>BC7 through texconv; without it, BCnEncoder's fast BC7 (its balanced one takes minutes per 4K texture).</summary>

@@ -15,7 +15,7 @@ MATURITY = "Maturity"
 # (adult slot, infant slot, group input) — infant maps are mixed in by the Maturity value (the Growth slider sets it).
 PAIRS = (("diffuse", "infantDiffuse", "Diffuse"), ("normal", "infantNormal", "Normal"),
          ("extra", "infantExtra", "Extra"), ("pattern", "infantPattern", "Pattern"))
-COLOR_SLOTS = {"diffuse", "infantDiffuse"}
+COLOR_SLOTS = {"diffuse", "infantDiffuse", "pattern", "infantPattern"}  # the game stores pattern maps as colour (sRGB) images too
 
 
 def _feed(tree, socket, value):

@@ -56,6 +56,39 @@ public class ModTextureCookerTests
     }
 
     [Fact]
+    public void Pattern_maps_are_cooked_as_the_game_stores_them()
+    {
+        var m = new ModManifest { Id = "red-spot" };
+        m.Skins.Add(new SkinEntry { Id = "blue", Species = "Carcharodontosaurus", Male = new() { ["pattern"] = "p.png", ["infantPattern"] = "ip.png", ["extra"] = "e.png" } });
+        m.Replace.Add(new TextureReplacement { Texture = "T_Carch_pattern", File = "r.png" });
+        m.Replace.Add(new TextureReplacement { Texture = "T_Carch_extra", File = "x.png" });
+
+        Assert.Equal(new[]
+        {
+            new CookTarget("p.png", SlotKind.Data, TextureCompression.Auto, SrgbMask: true),
+            new CookTarget("ip.png", SlotKind.Data, TextureCompression.Auto, SrgbMask: true),
+            new CookTarget("e.png", SlotKind.Data, TextureCompression.Auto),
+            new CookTarget("r.png", SlotKind.Data, TextureCompression.Auto, SrgbMask: true),
+            new CookTarget("x.png", SlotKind.Data, TextureCompression.Auto),
+        }, new ModTextureCooker(Dir()).Targets(m));
+    }
+
+    [Fact]
+    public void The_same_picture_is_cooked_apart_as_a_pattern_and_as_a_mask()
+    {
+        var dir = Dir();
+        Png(dir, "a.png");
+        File.Copy(Path.Combine(dir, "a.png"), Path.Combine(dir, "b.png"));
+        var m = new ModManifest { Id = "red-spot" };
+        m.Skins.Add(new SkinEntry { Id = "blue", Species = "Carcharodontosaurus", Male = new() { ["pattern"] = "a.png", ["extra"] = "b.png" } });
+
+        using var stream = File.OpenRead(new ModTextureCooker(Dir()).WritePack(m, dir, Dir())!);
+        var pack = TexturePack.Read(stream);
+
+        Assert.Equal((false, true), (pack.Find("a.png", SlotKind.Data)!.Linear, pack.Find("b.png", SlotKind.Data)!.Linear));
+    }
+
+    [Fact]
     public void Material_masks_are_cooked_as_data_and_ramps_never()
     {
         var m = new ModManifest { Id = "red-spot" };

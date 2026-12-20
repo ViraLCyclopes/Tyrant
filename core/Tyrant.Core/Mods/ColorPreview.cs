@@ -63,8 +63,8 @@ public static class ColorPreview
         for (var i = 0; i < maps.Width * maps.Height; i++)
         {
             var o = i * 4;
-            var red = maps.Pattern is null ? 0f : maps.Pattern[o] / 255f;
-            var green = maps.Pattern is null ? 0f : maps.Pattern[o + 1] / 255f;
+            var red = maps.Pattern is null ? 0f : MaskChannel.FromSrgb(maps.Pattern[o]);
+            var green = maps.Pattern is null ? 0f : MaskChannel.FromSrgb(maps.Pattern[o + 1]);
             var isEye = maps.Extra is not null && maps.Extra[o] / 255f > EyeThreshold;
             if (red <= 0 && !isEye) continue;
             var pixel = (R: output[o] / 255f, G: output[o + 1] / 255f, B: output[o + 2] / 255f);

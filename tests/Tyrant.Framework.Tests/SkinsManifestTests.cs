@@ -75,6 +75,8 @@ public class SkinsManifestTests
         Assert.Equal(("_AdultDiffuse", SlotKind.Color), (SkinSlotNames.Property("diffuse"), SkinSlotNames.KindOf("diffuse")));
         Assert.Equal(("_InfantNormal", SlotKind.Normal), (SkinSlotNames.Property("infantNormal"), SkinSlotNames.KindOf("infantNormal")));
         Assert.Equal(("_AdultPatternMask", SlotKind.Data), (SkinSlotNames.Property("pattern"), SkinSlotNames.KindOf("pattern")));
+        // The game's own: colours and pattern maps are sRGB images, normal, extra and fur maps are not.
+        Assert.Equal(new[] { "diffuse", "pattern", "infantDiffuse", "infantPattern" }, SkinSlotNames.All.Where(SkinSlotNames.IsSrgb));
         Assert.Equal("_InfantFurMask", SkinSlotNames.Property("infantFur"));
         Assert.Equal("_InfantExtraMap", SkinSlotNames.Property("infantExtra"));
         Assert.Null(SkinSlotNames.Canonical("colour"));

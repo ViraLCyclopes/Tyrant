@@ -624,3 +624,7 @@ Needs the game. Steps marked **(game)** start the game.
 201. **(game, ask first)** With the game's texture quality lowered and the game restarted, a mod skin looks as soft as a vanilla
      one, with no garbled colours, normals or fur, both cooked and as a loose PNG, and Latest.log says "Mod textures now load at
      1/2 size" (or 1/4). On full quality the skin is as sharp as before.
+202. **(game, ask first)** Export a vanilla skin's pattern map and use it unedited in a new skin on that skin: an albino or
+     melanistic animal of the new skin has the same colours as one of the vanilla skin. The same with a mod installed by an
+     older Tyrant and not reinstalled. Pattern colours in the app's preview match the game's in grey areas.
+203. **(game, ask first)** A mod that replaces a vanilla pattern or fur texture with its own unedited export changes nothing.
