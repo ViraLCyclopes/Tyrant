@@ -3,7 +3,7 @@
   import type { ModCheckReport, ModRow, ModsListResult } from '$lib/rpc/types.gen';
   import { getTab } from '$lib/shell/tab.svelte';
   import { getSession } from '$lib/stores/session.svelte';
-  import { installMods, removeMods } from './bulkActions';
+  import { installMods, isInGame, removeMods } from './bulkActions';
   import CleanSkins from './CleanSkins.svelte';
   import DeleteModDialog from './DeleteModDialog.svelte';
   import { bringInLooks, copyFromGame, deleteMod, extractTextures, importModZip, installAria, installLabel, installMod, removeFromGame, restoreCutouts as restoreModCutouts } from './modActions';
@@ -198,8 +198,8 @@
 {#if list?.mods.length}
   <div class="bulk">
     <span role="status">{ticked.length} selected</span>
-    <button aria-label="Install selected mods to the game" onclick={() => runOnTicked(() => installMods(session, tab, ticked, list!.frameworkInstalled))} disabled={session.busy || !ticked.some((row) => row.state !== 'gameOnly')}>Install to game</button>
-    <button aria-label="Remove selected mods from the game" onclick={() => runOnTicked(() => removeMods(session, tab, ticked))} disabled={session.busy || !ticked.some((row) => row.state !== 'notInstalled')}>Remove from game</button>
+    <button aria-label="Install selected mods to the game" onclick={() => runOnTicked(() => installMods(session, tab, ticked))} disabled={session.busy || !ticked.some((row) => row.state !== 'gameOnly')}>Install to game</button>
+    <button aria-label="Remove selected mods from the game" onclick={() => runOnTicked(() => removeMods(session, tab, ticked))} disabled={session.busy || !ticked.some(isInGame)}>Remove from game</button>
   </div>
   <table class="grid list">
     <thead><tr><th><input type="checkbox" aria-label="Select all mods" checked={allTicked} indeterminate={ticked.length > 0 && !allTicked} onchange={(e) => selectAll(e.currentTarget.checked)} /></th><th>Mod</th><th>Version</th><th>Content</th><th>State</th><th>On</th><th><span class="visually-hidden">Actions</span></th></tr></thead>

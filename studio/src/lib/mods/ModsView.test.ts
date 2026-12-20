@@ -364,6 +364,13 @@ describe('ModsView selection', () => {
     expect([install(), remove()].map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, true]);
   });
 
+  it('can remove a mod that is in the game while its workspace copy cannot be read', async () => {
+    const { session } = setup([row({ id: 'red', name: 'Red', enabled: true, error: 'mod.json is broken' })], true);
+    renderWith(ModsView, session);
+    await tick('Select Red');
+    expect((remove() as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('installs the selected mods and leaves the failed one selected', async () => {
     const { rpc, session } = setup([row({ id: 'red', name: 'Red' }), row({ id: 'blue', name: 'Blue' }), row({ id: 'green', name: 'Green' })], true);
     rpc.on('mods.installMany', () => ({ items: [{ id: 'red', error: null, warnings: [] }, { id: 'blue', error: 'broken', warnings: [] }], notTried: [], stopped: null }));
