@@ -59,4 +59,32 @@ public class RigBoneStateTests
         Assert.True(bone.Compose(Lift, ref p, ref r, ref s));
         Assert.Equal(1.5f, p.Y, 5);
     }
+
+    [Fact]
+    public void Only_exact_translations_skip_rotation_and_scale()
+    {
+        Assert.True(RigBoneState.IsTranslation(Lift));
+        var edit = Lift;
+        edit.Rotate = Turn(0.00001f);
+        Assert.False(RigBoneState.IsTranslation(edit));
+        edit = Lift;
+        edit.Scale.Y = 1.0000001f;
+        Assert.False(RigBoneState.IsTranslation(edit));
+    }
+
+    [Fact]
+    public void A_translation_preserves_growth_writeback_and_only_moves_a_new_position()
+    {
+        var bone = new RigBoneState();
+        var p = Rest;
+        Assert.True(bone.ComposeTranslation(Lift.Move, ref p));
+        Assert.Equal(1.5f, p.Y);
+        p.Y = 2.5f; // growth and IK set the final position
+        bone.NoteFinalPosition(p);
+        for (var i = 0; i < 60; i++) Assert.False(bone.ComposeTranslation(Lift.Move, ref p));
+        Assert.Equal(2.5f, p.Y);
+        p.Y = 3;
+        Assert.True(bone.ComposeTranslation(Lift.Move, ref p));
+        Assert.Equal(3.5f, p.Y);
+    }
 }

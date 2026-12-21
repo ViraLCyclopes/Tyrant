@@ -12,6 +12,24 @@ namespace Tyrant.Framework.Core
         private RigVector3 _finalPosition, _finalScale, _basePosition, _baseScale;
         private RigQuaternion _finalRotation, _baseRotation;
 
+        // Test exactly, once when binding the bone. Tiny authored rotations and scales must still be applied.
+        public static bool IsTranslation(RigOffset offset) =>
+            offset.Scale == RigVector3.One && offset.Rotate == RigQuaternion.Identity;
+
+        /// <summary>A translation never changes rotation or scale. Keep the final position until the animator replaces it.</summary>
+        public bool ComposeTranslation(RigVector3 move, ref RigVector3 position)
+        {
+            if (_hasFinal && position == _finalPosition) return false;
+            position += move;
+            return true;
+        }
+
+        public void NoteFinalPosition(RigVector3 position)
+        {
+            _finalPosition = position;
+            _hasFinal = true;
+        }
+
         /// <summary>
         /// Composes the offset onto the bone's current values. False (values unchanged) when the animator wrote nothing since
         /// last frame's end: the bone still wears the edit.

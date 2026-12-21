@@ -20,6 +20,12 @@ public class ModLoaderInstallerTests
         {
             foreach (var entry in new[] { "version.dll", "MelonLoader/net35/MelonLoader.dll", "MelonLoader/net472/MelonLoader.dll", "MelonLoader/Documentation/README.md" }.Concat(extraEntries))
             {
+                if (entry == "version.dll")
+                {
+                    using var proxy = zip.CreateEntry(entry).Open();
+                    proxy.Write(FakeGame.MelonLoaderDll());
+                    continue;
+                }
                 using var w = new StreamWriter(zip.CreateEntry(entry).Open());
                 w.Write("fake " + entry);
             }
@@ -52,7 +58,7 @@ public class ModLoaderInstallerTests
     {
         Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader", "net35"));
         File.WriteAllText(Path.Combine(game.Root, "MelonLoader", "net35", "MelonLoader.dll"), "theirs");
-        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "theirs");
+        File.WriteAllBytes(Path.Combine(game.Root, "version.dll"), FakeGame.MelonLoaderDll());
     }
 
     [Fact]
@@ -129,7 +135,7 @@ public class ModLoaderInstallerTests
         var record = new ModLoaderInstaller(sha).Install(install, zip, FakeDumperDir());
 
         Assert.False(record.InstalledLoader);
-        Assert.Equal("theirs", File.ReadAllText(Path.Combine(game.Root, "version.dll")));
+        Assert.Equal(FakeGame.MelonLoaderDll(), File.ReadAllBytes(Path.Combine(game.Root, "version.dll")));
         Assert.All(record.Files, f => Assert.True(f.StartsWith("Mods/") || f.StartsWith("UserLibs/"), f));
     }
 
@@ -533,7 +539,7 @@ public class ModLoaderInstallerTests
         var shipped = Directory.CreateTempSubdirectory("tyrant-tests-").FullName;
         foreach (var name in new[] { "Tyrant.Dumper.dll", "Tyrant.Dumper.Serialization.dll", "Tyrant.Framework.dll", "Tyrant.Framework.Core.dll" })
             File.WriteAllText(Path.Combine(shipped, name), "this Tyrant's " + name);
-        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        File.WriteAllBytes(Path.Combine(game.Root, "version.dll"), FakeGame.MelonLoaderDll());
         Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader")); // the player's own MelonLoader
         var installer = new ModLoaderInstaller(isGameRunning: _ => false);
         installer.Install(install, null, shipped);

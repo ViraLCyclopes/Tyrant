@@ -113,7 +113,7 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
     public static FrameworkState FrameworkStatus(GameInstall install, string componentDir)
     {
         if (!File.Exists(Path.Combine(RecordDir(install), RecordFile))) return FrameworkState.Missing;
-        if (!HasFramework(install) || NeedsLoader(install) || StaleProxies(install).Count > 0) return FrameworkState.Outdated;
+        if (!HasFramework(install) || GetState(install) == InstallState.Conflict || NeedsLoader(install) || StaleProxies(install).Count > 0) return FrameworkState.Outdated;
         foreach (var (source, relative) in FrameworkLayout(componentDir).Concat(Layout(componentDir, "Tyrant.Dumper*.dll")))
         {
             var installed = Path.Combine(install.RootDir, relative);
@@ -152,13 +152,16 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
     public static InstallState GetState(GameInstall install)
     {
         var root = install.RootDir;
-        if (File.Exists(Path.Combine(RecordDir(install), RecordFile))) return InstallState.Installed;
+        var recorded = File.Exists(Path.Combine(RecordDir(install), RecordFile));
         // MelonLoader starts from winhttp.dll since 0.7.4 (version.dll before), a name BepInEx uses too: its version info tells.
         var own = OwnProxies(root);
         bool Unknown(string proxy) => File.Exists(Path.Combine(root, proxy)) && !own.Contains(proxy);
         if (File.Exists(Path.Combine(root, "BepInEx", "core", "BepInEx.dll")) || Unknown("winhttp.dll")) return InstallState.Conflict;
-        if (Directory.Exists(Path.Combine(root, LoaderName)) && (own.Count > 0 || File.Exists(Path.Combine(root, "version.dll")))) return InstallState.LoaderOnly;
-        return Unknown("version.dll") ? InstallState.Conflict : InstallState.NotInstalled;
+        // Another tool's version.dll is in the way only while MelonLoader still has to go there: one that starts from another DLL works beside it.
+        var works = Directory.Exists(Path.Combine(root, LoaderName)) && own.Count > 0;
+        if (!works && Unknown("version.dll")) return InstallState.Conflict;
+        if (recorded) return InstallState.Installed;
+        return works ? InstallState.LoaderOnly : InstallState.NotInstalled;
     }
 
     /// <summary>The DLL names MelonLoader can start from; players rename version.dll when another tool uses it.</summary>
@@ -187,7 +190,7 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
     public static bool NeedsLoader(GameInstall install) => GetState(install) switch
     {
         InstallState.NotInstalled => true,
-        InstallState.Installed => !Directory.Exists(Path.Combine(install.RootDir, "MelonLoader")) || !LoaderProxies.Any(f => File.Exists(Path.Combine(install.RootDir, f))),
+        InstallState.Installed => !Directory.Exists(Path.Combine(install.RootDir, "MelonLoader")) || OwnProxies(install.RootDir).Count == 0,
         _ => false,
     };
 
@@ -240,11 +243,12 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
         var addedFiles = new List<string>();
         var addedDirs = new List<string>();
         // MelonLoader files of another version, set aside until the install has worked: two versions mixed do not start.
+        var aside = Path.Combine(root, LoaderName + ".tyrant-old-" + Guid.NewGuid().ToString("N"));
         var setAside = new List<string>();
         void SetAside(string relative)
         {
-            Directory.CreateDirectory(Path.Combine(root, SetAsideDir));
-            Directory.Move(Path.Combine(root, relative), Path.Combine(root, SetAsideDir, relative)); // files too
+            Directory.CreateDirectory(aside);
+            Directory.Move(Path.Combine(root, relative), Path.Combine(aside, relative)); // files too
             setAside.Add(relative);
         }
         void EnsureTopDir(string dir)
@@ -301,12 +305,12 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
             var record = new InstallRecord(installedLoader, files, createdDirs);
             Directory.CreateDirectory(RecordDir(install));
             File.WriteAllText(Path.Combine(RecordDir(install), RecordFile), JsonSerializer.Serialize(record, Json));
-            DropSetAside(root);
+            DropSetAside(aside);
             return record;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or TyrantException)
         {
-            RollBack(root, addedFiles, addedDirs, setAside);
+            RollBack(root, aside, addedFiles, addedDirs, setAside);
             if (ex is TyrantException) throw;
             throw new TyrantException(TyrantErrorCode.DumperInstallFailed,
                 $"Installing into the game folder failed and was rolled back (antivirus? game running?): {ex.Message}", FixAction.None, ex);
@@ -336,7 +340,7 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
                     var path = Path.Combine(root, dir);
                     if (Directory.Exists(path)) Directory.Delete(path, recursive: true); // ours, including runtime logs/config
                 }
-                foreach (var file in record.Files.Concat(OwnProxies(root))) // a newer MelonLoader the player put in starts from another DLL
+                foreach (var file in record.Files.Where(f => !LoaderProxies.Contains(f, StringComparer.OrdinalIgnoreCase)).Concat(OwnProxies(root))) // a newer MelonLoader the player put in starts from another DLL
                     DeleteFile(Path.Combine(root, file));
                 result = new UninstallResult(true, null);
             }
@@ -458,17 +462,14 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
             throw new TyrantException(TyrantErrorCode.DumperInstallFailed, $"Prehistoric Kingdom is running; close the game before {action}.");
     }
 
-    private const string SetAsideDir = LoaderName + ".tyrant-old";
-
     /// <summary>The install is done and recorded: a leftover that cannot be deleted does nothing, so it is no failure.</summary>
-    private static void DropSetAside(string root)
+    private static void DropSetAside(string path)
     {
-        var path = Path.Combine(root, SetAsideDir);
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void RollBack(string root, List<string> addedFiles, List<string> addedDirs, List<string> setAside)
+    private static void RollBack(string root, string aside, List<string> addedFiles, List<string> addedDirs, List<string> setAside)
     {
         foreach (var file in addedFiles)
             try { DeleteFile(Path.Combine(root, file)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -480,11 +481,10 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
             {
                 var target = Path.Combine(root, entry);
                 if (Directory.Exists(target)) Directory.Delete(target, recursive: true); // the half-extracted new one
-                Directory.Move(Path.Combine(root, SetAsideDir, entry), target);
+                Directory.Move(Path.Combine(aside, entry), target);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        var aside = Path.Combine(root, SetAsideDir);
-        if (Directory.Exists(aside) && !Directory.EnumerateFileSystemEntries(aside).Any()) DropSetAside(root); // else what could not go back is still there
+        if (Directory.Exists(aside) && !Directory.EnumerateFileSystemEntries(aside).Any()) DropSetAside(aside); // else what could not go back is still there
     }
 
     private static bool IsOurModFile(string relative) =>

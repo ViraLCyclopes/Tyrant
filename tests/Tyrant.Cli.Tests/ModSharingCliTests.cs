@@ -163,6 +163,12 @@ public class ModSharingCliTests
         using (var zip = System.IO.Compression.ZipFile.Open(loader, System.IO.Compression.ZipArchiveMode.Create))
             foreach (var entry in new[] { "version.dll", "MelonLoader/net35/MelonLoader.dll", "MelonLoader/net472/MelonLoader.dll" })
             {
+                if (entry == "version.dll")
+                {
+                    using var proxy = zip.CreateEntry(entry).Open();
+                    proxy.Write(FakeGame.MelonLoaderDll());
+                    continue;
+                }
                 using var w = new StreamWriter(zip.CreateEntry(entry).Open());
                 w.Write("fake " + entry);
             }
@@ -263,7 +269,7 @@ public class ModSharingCliTests
         var shipped = Path.Combine(Path.GetTempPath(), "tyrant-tests", Guid.NewGuid().ToString("N"), "dumper");
         Directory.CreateDirectory(shipped);
         File.WriteAllText(Path.Combine(shipped, "Tyrant.Framework.dll"), "framework");
-        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "proxy");
+        File.WriteAllBytes(Path.Combine(game.Root, "version.dll"), FakeGame.MelonLoaderDll());
         Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader"));
         Directory.CreateDirectory(Path.Combine(game.Root, "Mods"));
         File.WriteAllText(Path.Combine(game.Root, "Mods", "Tyrant.Framework.dll"), "framework");

@@ -58,4 +58,10 @@ public class MaterialSwapTests
     {
         Assert.Equal(kind, MaterialSwap.KindOf(property));
     }
+
+    [Theory]
+    [InlineData(0.002, 2)] // a small park: every two seconds, as always
+    [InlineData(0.02, 4)] // a slow scan runs less often: at most half a percent of the time
+    [InlineData(5, 10)] // but new objects never wait longer than this
+    public void A_slow_scan_runs_less_often(double cost, double wait) => Assert.Equal(wait, MaterialSwap.WaitAfter(cost), 6);
 }

@@ -61,6 +61,7 @@ namespace Tyrant.Framework
             SoundsModule.Tick();
             LookEditorModule.Tick(); // the in-game look editor: its button, window and the park's per-animal looks
             MaterialsModule.Tick(); // frees the textures of edits that were replaced
+            ModelModule.Tick(); // release unused custom models after previews and skin changes
             TextureCache.Tick(); // frees mod textures no animal wears any more
         }
 

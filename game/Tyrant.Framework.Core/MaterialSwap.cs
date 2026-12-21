@@ -9,6 +9,14 @@ namespace Tyrant.Framework.Core
     /// </summary>
     public sealed class MaterialSwap
     {
+        private const double ShortestWait = 2, LongestWait = 10, WaitPerCost = 200;
+
+        /// <summary>
+        /// Seconds until the next scan, after one that took this many: every material of the game is listed each time, which takes
+        /// longer the more species and objects are loaded, so a slow scan runs less often (at most half a percent of the time).
+        /// </summary>
+        public static double WaitAfter(double cost) => Math.Min(LongestWait, Math.Max(ShortestWait, cost * WaitPerCost));
+
         private readonly Func<string, bool> _isReplaced;
         private readonly HashSet<int> _seen = new HashSet<int>();
 

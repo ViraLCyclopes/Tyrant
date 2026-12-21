@@ -65,6 +65,20 @@ public class TextureSharingTests
     }
 
     [Fact]
+    public void A_broken_pack_cannot_poison_a_duplicate_in_another_mod()
+    {
+        var file = new Replacement("a", "a/red:diffuse", @"C:\modsad.png");
+        var shared = Key("a", file.Texture, file.FilePath, "10:aa");
+        var failed = _sharing.Failed(shared, file, SlotKind.Color, true);
+
+        Assert.NotEqual(shared, failed);
+        Assert.Equal(shared, Key("b", "b/blue:diffuse", @"C:\mods\good.png", "10:aa"));
+        _sharing.Forget(shared);
+        Assert.Equal(failed, Key("a", file.Texture, file.FilePath, "10:aa"));
+        Assert.Equal(2, _reads);
+    }
+
+    [Fact]
     public void Cooked_copies_are_the_same_only_when_cooked_the_same_way()
     {
         var png = new TextureFingerprint(10, 0xAA);

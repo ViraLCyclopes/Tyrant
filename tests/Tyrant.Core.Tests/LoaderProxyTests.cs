@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
-using System.Text;
 using Tyrant.Core.Dumping;
 using Tyrant.Core.Errors;
 using Tyrant.Core.Install;
@@ -11,24 +9,12 @@ namespace Tyrant.Core.Tests;
 /// <summary>MelonLoader 0.7.4 starts from winhttp.dll instead of version.dll: which proxy DLLs are MelonLoader's, and what is left of an older one.</summary>
 public class LoaderProxyTests
 {
-    /// <summary>A DLL whose version info says MelonLoader and this version: Tyrant.Core.dll with its (equally long) name and its version changed.</summary>
-    private static byte[] MelonLoaderDll(int major, int minor, int build)
-    {
-        var bytes = File.ReadAllBytes(typeof(ModLoaderInstaller).Assembly.Location);
-        byte[] from = Encoding.Unicode.GetBytes("Tyrant.Core"), to = Encoding.Unicode.GetBytes("MelonLoader");
-        for (var at = bytes.AsSpan().IndexOf(from); at >= 0; at = bytes.AsSpan().IndexOf(from)) to.CopyTo(bytes, at);
-        var fixedInfo = bytes.AsSpan().IndexOf(new byte[] { 0xBD, 0x04, 0xEF, 0xFE });
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(fixedInfo + 8), (uint)(major << 16 | minor));
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(fixedInfo + 12), (uint)(build << 16));
-        return bytes;
-    }
-
     private static void Loader(FakeGame game, string proxy, int build, bool folder = true)
     {
-        File.WriteAllBytes(Path.Combine(game.Root, proxy), MelonLoaderDll(0, 7, build));
+        File.WriteAllBytes(Path.Combine(game.Root, proxy), FakeGame.MelonLoaderDll(0, 7, build));
         if (!folder) return;
         var dir = Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader", "net35")).FullName;
-        File.WriteAllBytes(Path.Combine(dir, "MelonLoader.dll"), MelonLoaderDll(0, 7, build));
+        File.WriteAllBytes(Path.Combine(dir, "MelonLoader.dll"), FakeGame.MelonLoaderDll(0, 7, build));
     }
 
     /// <summary>The release Tyrant installs: version.dll and the folder, both 0.7.3.</summary>
@@ -40,7 +26,7 @@ public class LoaderProxyTests
             foreach (var name in new[] { "version.dll", "MelonLoader/net35/MelonLoader.dll" })
             {
                 using var entry = zip.CreateEntry(name).Open();
-                entry.Write(MelonLoaderDll(0, 7, 3));
+                entry.Write(FakeGame.MelonLoaderDll(0, 7, 3));
             }
             if (broken) zip.CreateEntry("Mods/blocked.dll").Open().Dispose();
         }
@@ -55,6 +41,44 @@ public class LoaderProxyTests
     }
 
     private static bool Has(FakeGame game, string file) => File.Exists(Path.Combine(game.Root, file));
+
+    [Fact]
+    public void A_graphics_dll_does_not_hide_a_missing_proxy_and_an_old_backup_survives_repair()
+    {
+        using var game = new FakeGame();
+        var install = new GameInstall(game.Root, null);
+        var (zip, sha) = PinnedZip();
+        var installer = new ModLoaderInstaller(sha);
+        installer.Install(install, zip, Shipped());
+        File.Delete(Path.Combine(game.Root, "version.dll"));
+        File.WriteAllText(Path.Combine(game.Root, "d3d11.dll"), "graphics");
+        var backup = Directory.CreateDirectory(Path.Combine(game.Root, "MelonLoader.tyrant-old"));
+        File.WriteAllText(Path.Combine(backup.FullName, "keep"), "previous recovery");
+
+        Assert.True(ModLoaderInstaller.NeedsLoader(install));
+        installer.Install(install, zip, Shipped());
+        Assert.True(Has(game, "version.dll"));
+        Assert.True(Has(game, "MelonLoader.tyrant-old/keep"));
+    }
+
+    [Fact]
+    public void An_install_record_cannot_hide_a_foreign_winhttp_or_authorize_deleting_a_replaced_proxy()
+    {
+        using var game = new FakeGame();
+        var install = new GameInstall(game.Root, null);
+        var (zip, sha) = PinnedZip();
+        var installer = new ModLoaderInstaller(sha);
+        var shipped = Shipped();
+        installer.Install(install, zip, shipped);
+        File.WriteAllText(Path.Combine(game.Root, "winhttp.dll"), "other loader");
+        Assert.Equal(InstallState.Conflict, ModLoaderInstaller.GetState(install));
+        Assert.Equal(FrameworkState.Outdated, ModLoaderInstaller.FrameworkStatus(install, shipped));
+        Assert.Throws<TyrantException>(() => installer.Install(install, null, shipped));
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "another tool");
+        installer.Uninstall(install);
+        Assert.True(Has(game, "version.dll"));
+        Assert.True(Has(game, "winhttp.dll"));
+    }
 
     [Theory]
     [InlineData("winhttp.dll", 5)] // 0.7.4 and newer
@@ -72,6 +96,39 @@ public class LoaderProxyTests
         Assert.True(Has(game, proxy));
         Assert.False(Has(game, "version.dll"));
         Assert.False(ModLoaderInstaller.NeedsLoader(install));
+    }
+
+    [Theory]
+    [InlineData("winhttp.dll", 5)] // 0.7.4 and newer
+    [InlineData("winmm.dll", 3)] // renamed by the player, because another tool uses version.dll
+    public void Another_tools_version_dll_beside_a_working_melonloader_is_no_conflict(string proxy, int build)
+    {
+        using var game = new FakeGame();
+        Loader(game, proxy, build);
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "another tool");
+        var install = new GameInstall(game.Root, null);
+        var shipped = Shipped();
+
+        Assert.Equal(InstallState.LoaderOnly, ModLoaderInstaller.GetState(install));
+        new ModLoaderInstaller().Install(install, null, shipped);
+        Assert.Equal(InstallState.Installed, ModLoaderInstaller.GetState(install));
+        Assert.Equal(FrameworkState.Current, ModLoaderInstaller.FrameworkStatus(install, shipped));
+        new ModLoaderInstaller().Install(install, null, shipped); // an update
+        Assert.Equal("another tool", File.ReadAllText(Path.Combine(game.Root, "version.dll")));
+    }
+
+    [Fact]
+    public void Another_tools_version_dll_is_a_conflict_where_melonloader_must_go_there()
+    {
+        using var game = new FakeGame();
+        var install = new GameInstall(game.Root, null);
+        var (zip, sha) = PinnedZip();
+        new ModLoaderInstaller(sha).Install(install, zip, Shipped());
+        File.WriteAllText(Path.Combine(game.Root, "version.dll"), "another tool"); // it took MelonLoader's place
+
+        Assert.Equal(InstallState.Conflict, ModLoaderInstaller.GetState(install));
+        Assert.Throws<TyrantException>(() => new ModLoaderInstaller(sha).Install(install, zip, Shipped()));
+        Assert.Equal("another tool", File.ReadAllText(Path.Combine(game.Root, "version.dll")));
     }
 
     [Fact]
