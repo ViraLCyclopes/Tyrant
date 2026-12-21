@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "tyrant_blender"
-version = "0.2.5"
+version = "0.2.6-beta"
 name = "Tyrant"
 tagline = "Open Prehistoric Kingdom models from Tyrant and send them back"
 maintainer = "ViraLCyclopes"
@@ -11,5 +11,5 @@ license = ["SPDX:GPL-3.0-or-later"]
 website = "https://github.com/ViraLCyclopes/Tyrant"
 
 [permissions]
-network = "Listens on 127.0.0.1:8897 so Tyrant can ask this Blender to open a model"
+network = "Listens on 127.0.0.1:8897 so Tyrant can open models in Blender"
 files = "Reads Tyrant projects and runs tyrant.exe to send models back"
