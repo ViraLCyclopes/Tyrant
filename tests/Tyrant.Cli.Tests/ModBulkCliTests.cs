@@ -16,7 +16,7 @@ public sealed class ModBulkCliTests : IDisposable
         var shipped = Path.Combine(Path.GetTempPath(), "tyrant-tests", Guid.NewGuid().ToString("N"), "dumper");
         Directory.CreateDirectory(shipped);
         File.WriteAllText(Path.Combine(shipped, "Tyrant.Framework.dll"), "framework");
-        File.WriteAllText(Path.Combine(_game.Root, "version.dll"), "proxy");
+        File.WriteAllBytes(Path.Combine(_game.Root, "version.dll"), FakeGame.MelonLoaderDll());
         Directory.CreateDirectory(Path.Combine(_game.Root, "MelonLoader"));
         Directory.CreateDirectory(Path.Combine(_game.Root, "Mods"));
         File.WriteAllText(Path.Combine(_game.Root, "Mods", "Tyrant.Framework.dll"), "framework");
