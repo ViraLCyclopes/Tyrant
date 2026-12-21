@@ -123,7 +123,9 @@ public sealed partial class ModsMethods(StudioSession session, JobManager jobs)
             zip = Options.LoaderZip(ws, ct);
         }
         progress.Report(new JobProgress(0.5, "Installing or updating Tyrant's framework in the game"));
+        var stale = ModLoaderInstaller.StaleProxies(install);
         Options.Installer().Install(install, zip, Options.DumperDir);
+        if (stale.Count > 0) session.Log($"Removed {string.Join(", ", stale)}, left by another MelonLoader version (it started twice).");
     }
 
     /// <summary>Cooks a checked mod's textures and copies it into the game; returns the install's warnings.</summary>

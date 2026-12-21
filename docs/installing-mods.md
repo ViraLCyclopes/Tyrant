@@ -55,7 +55,11 @@ or install any mod, which updates the framework too.
    `Prehistoric Kingdom.exe`.
 3. Start the game once and close it again. MelonLoader opens a console window next to the game; that is normal.
 
-If the game folder already has a `version.dll` from another mod loader (such as BepInEx), remove that loader first.
+MelonLoader 0.7.4 and newer start from `winhttp.dll` instead of `version.dll`. **Keep only one of the two:** when you put
+another MelonLoader version over an old one, delete the DLL the old one used, or MelonLoader starts twice. (The Tyrant app
+does this for you with **Update Tyrant in game**.) Tyrant is made with 0.7.3.
+
+If the game folder already has a `version.dll` or `winhttp.dll` from another mod loader (such as BepInEx), remove that loader first.
 The two do not work together.
 
 ### 2. Install Tyrant Framework (once)
@@ -92,7 +96,7 @@ you have, download the newer `Tyrant-Framework` zip and unzip it over the old on
 
   When two mods change the same thing (the same animal's model, say), the one that loads **later** wins.
 - **Remove the framework:** delete `Mods\Tyrant.Framework.dll` and the `UserLibs\Tyrant.Framework*.dll` files.
-- **Remove MelonLoader:** delete `version.dll` and the `MelonLoader` folder (and `Mods`, `Plugins`, `UserData` and
+- **Remove MelonLoader:** delete `version.dll` (or `winhttp.dll`) and the `MelonLoader` folder (and `Mods`, `Plugins`, `UserData` and
   `UserLibs` if nothing else uses them).
 
 ## Check that it works
@@ -112,8 +116,9 @@ search box.
 
 ## When something goes wrong
 
-- **No console window and no `Latest.log`:** MelonLoader is not installed. Check that `version.dll` and the
-  `MelonLoader` folder are directly in the game folder, not in a subfolder.
+- **No console window and no `Latest.log`:** MelonLoader is not installed. Check that `version.dll` (`winhttp.dll` from 0.7.4 on)
+  and the `MelonLoader` folder are directly in the game folder, not in a subfolder. If the DLL is gone, look in your
+  antivirus' history: Windows Defender has removed MelonLoader 0.7.4 by mistake.
 - **`Latest.log` has no "Tyrant framework" line:** the framework is not installed. Check for
   `Mods\Tyrant.Framework.dll`.
 - **A mod is skipped:** read the reason in `Latest.log`. Usually it needs a newer framework (download the latest

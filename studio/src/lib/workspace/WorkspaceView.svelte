@@ -138,10 +138,10 @@
     <p>Status: <strong>{dumperLabel(ws.dumper)}</strong></p>
     <p>{frameworkLine(ws)}{ws.loaderInGame ? ` · MelonLoader ${ws.loaderInGame}` : ''}</p>
     <p class="hint">MelonLoader plus two small Tyrant mods: the data dumper (it does nothing unless you run a dump) and the modding framework, which applies the mods you install from the Mods tab. No game file is replaced; Uninstall from game restores vanilla.</p>
-    {#if ws.framework === 'outdated'}<p class="warn">Tyrant's files in the game (or MelonLoader) are missing or not the ones this Tyrant brings, so mods or the data dump may fail. Update Tyrant in game (the game must be closed); your mods stay.</p>{/if}
+    {#if ws.framework === 'outdated'}<p class="warn">Tyrant's files in the game (or MelonLoader) are missing, not the ones this Tyrant brings, or there twice (two MelonLoader versions), so mods or the data dump may fail. Update Tyrant in game (the game must be closed); your mods stay.</p>{/if}
     <div class="row"><button onclick={saveFrameworkZip} disabled={session.busy}>Save framework zip…</button></div>
     {#if ws.dumper === 'conflict'}
-      <p class="warn">Another mod loader (BepInEx) or an unknown version.dll is in the game folder. Remove it to use the dumper.</p>
+      <p class="warn">Another mod loader (BepInEx) or a version.dll or winhttp.dll that is not MelonLoader's is in the game folder. Remove it to use the dumper.</p>
     {:else}
       <div class="row">
         {#if ws.dumper === 'installed'}

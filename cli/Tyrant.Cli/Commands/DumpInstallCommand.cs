@@ -18,6 +18,7 @@ public sealed class DumpInstallCommand : Command<DumpInstallCommand.Settings>
         var (ws, install) = CliServices.OpenWorkspace(settings);
         var zip = settings.LoaderZip;
         var before = ModLoaderInstaller.GetState(install);
+        var stale = ModLoaderInstaller.StaleProxies(install);
         var installer = new ModLoaderInstaller(isGameRunning: CliServices.Launcher.IsRunning);
         // Only an install without a MelonLoader needs its archive; an existing MelonLoader just gets the mod.
         if (zip is null && ModLoaderInstaller.NeedsLoader(install))
@@ -28,7 +29,7 @@ public sealed class DumpInstallCommand : Command<DumpInstallCommand.Settings>
         }
 
         var record = installer.Install(install, zip, CliServices.GameModsDir);
-        Console.WriteLine(ModLoaderInstaller.InstallSummary(before, record));
+        Console.WriteLine(ModLoaderInstaller.InstallSummary(before, record, stale));
         Console.WriteLine("Normal play is unaffected: the dumper does nothing unless 'tyrant dump run' asks it to. Undo with 'tyrant dump uninstall'.");
         return ExitCodes.Ok;
     }

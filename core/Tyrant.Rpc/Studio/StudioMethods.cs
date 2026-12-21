@@ -69,6 +69,7 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
         return jobs.Start("Install dumper", (progress, ct) =>
         {
             var before = ModLoaderInstaller.GetState(install);
+            var stale = ModLoaderInstaller.StaleProxies(install);
             string? zip = null;
             if (ModLoaderInstaller.NeedsLoader(install))
             {
@@ -78,7 +79,7 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
             progress.Report(new JobProgress(0.6, "Installing into the game folder"));
             var record = Options.Installer().Install(install, zip, Options.DumperDir);
             progress.Report(new JobProgress(1, "Installed"));
-            return new DumperInstallResult(record.InstalledLoader, ModLoaderInstaller.InstallSummary(before, record));
+            return new DumperInstallResult(record.InstalledLoader, ModLoaderInstaller.InstallSummary(before, record, stale));
         });
     }
 

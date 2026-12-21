@@ -376,7 +376,9 @@ public sealed class ModInstallCommand : Command<ModInstallCommand.Settings>
             using var http = new HttpClient();
             zip = ModLoaderInstaller.DownloadAsync(http, Path.Combine(ws.CacheDir, "downloads"), CancellationToken.None).GetAwaiter().GetResult();
         }
+        var stale = ModLoaderInstaller.StaleProxies(install);
         new ModLoaderInstaller(isGameRunning: CliServices.Launcher.IsRunning).Install(install, zip, componentDir);
+        if (stale.Count > 0) Console.WriteLine($"Removed {string.Join(", ", stale)}, left by another MelonLoader version (it started twice).");
         Console.WriteLine("Installed or updated Tyrant's framework in the game.");
     }
 
