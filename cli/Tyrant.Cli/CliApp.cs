@@ -95,6 +95,7 @@ public static class CliApp
                 game.AddCommand<DumpInstallCommand>("install").WithDescription("Install MelonLoader (if needed) and Tyrant's framework and dumper into the game.");
                 game.AddCommand<DumpInstallCommand>("update").WithDescription("Update Tyrant's framework and dumper in the game to this Tyrant's.");
                 game.AddCommand<DumpUninstallCommand>("uninstall").WithDescription("Remove Tyrant (and MelonLoader, if Tyrant installed it) from the game.");
+                game.AddCommand<GamePerformanceReportCommand>("performance-report").WithDescription("Switch the performance report in the game's log on or off (to find out why a modded game is slow).");
                 game.AddCommand<GamePackageFrameworkCommand>("package-framework").WithDescription("Save Tyrant's framework as a zip for players without Tyrant.");
             });
 

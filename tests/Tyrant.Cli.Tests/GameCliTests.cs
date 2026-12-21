@@ -35,6 +35,26 @@ public class GameCliTests
     }
 
     [Fact]
+    public void Game_performance_report_switches_it_and_says_where_it_is_written()
+    {
+        using var game = new FakeGame();
+        var ws = Workspace(game);
+        Directory.CreateDirectory(Path.Combine(game.Root, "Mods"));
+        Directory.CreateDirectory(Path.Combine(game.Root, "UserData", "Tyrant"));
+        File.WriteAllText(Path.Combine(game.Root, "Mods", "Tyrant.Framework.dll"), "framework");
+        File.WriteAllText(Path.Combine(game.Root, "UserData", "Tyrant", "install.json"), """{"installedLoader":true,"files":[],"createdDirs":[]}""");
+
+        var on = Run("game", "performance-report", "on", "-w", ws);
+        Assert.Equal(ExitCodes.Ok, on.Code);
+        Assert.Contains("Latest.log", on.Out);
+        Assert.Contains("Performance report: on", Run("game", "status", "-w", ws).Out);
+
+        Assert.Equal(ExitCodes.Ok, Run("game", "performance-report", "off", "-w", ws).Code);
+        Assert.Contains("Performance report: off", Run("game", "status", "-w", ws).Out);
+        Assert.NotEqual(ExitCodes.Ok, Run("game", "performance-report", "maybe", "-w", ws).Code);
+    }
+
+    [Fact]
     public void The_game_branch_offers_install_update_and_uninstall()
     {
         var (code, output, _) = Run("game", "--help");

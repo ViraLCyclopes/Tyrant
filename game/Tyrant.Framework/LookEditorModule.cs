@@ -232,6 +232,9 @@ namespace Tyrant.Framework
 
         // ---- park ----
 
+        /// <summary>A park is open and done loading (when the editor is off, only that one is open).</summary>
+        public static bool ParkIsLoaded => (_parkRead || _disabled || !_started) && InPark();
+
         private static bool InPark()
         {
             if (Game == null) return false;

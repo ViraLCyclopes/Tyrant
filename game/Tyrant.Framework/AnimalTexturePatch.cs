@@ -103,6 +103,7 @@ namespace Tyrant.Framework
         private static void AfterVariation(object __0)
         {
             if (_inFullSetup || __0 == null) return;
+            PerformanceModule.Enter(CostPart.Animals);
             try
             {
                 RestorePatterns(__0);
@@ -111,6 +112,7 @@ namespace Tyrant.Framework
             {
                 FrameworkMod.Log.Error("A modded skin's pattern map could not be put back after a mutation or colour change: " + ex.Message);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void RestorePatterns(object animal)
@@ -149,6 +151,7 @@ namespace Tyrant.Framework
         // such a postfix, and the game's 'in' textures are the animal's own, so its current skin data would be undone.
         private static void Postfix(object __0, object __1)
         {
+            PerformanceModule.Enter(CostPart.Animals);
             try
             {
                 var animal = __0;
@@ -163,6 +166,7 @@ namespace Tyrant.Framework
             {
                 FrameworkMod.Log.Error("Texture replacement failed for one animal; it keeps its vanilla look: " + ex.Message);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void ReplaceTextures(object animal)

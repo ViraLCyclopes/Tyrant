@@ -20,6 +20,13 @@
     if (r) tab.info(`Saved ${r.path}. Players unzip it into the game folder after installing MelonLoader.`);
   }
 
+  async function switchReport(box: HTMLInputElement) {
+    const on = box.checked;
+    const status = await tab.safely(() => session.rpc.call('game.performanceReport', { on }));
+    if (status) session.workspace = status; // the core's log line says what to do next
+    else box.checked = session.workspace?.performanceReport ?? false; // nothing changed: show what is so
+  }
+
   async function newWorkspace() {
     const dir = await session.platform.pickFolder('Choose an empty folder for the new workspace');
     if (dir) await session.createWorkspace(dir);
@@ -154,6 +161,14 @@
           <button class="primary" onclick={() => report(session.runJob('dump.install', undefined, 'Install Tyrant in game', tab), (r) => r.message)} disabled={session.busy}>Install Tyrant in game</button>
         {/if}
       </div>
+    {/if}
+    {#if ws.dumper === 'installed' && ws.framework !== 'missing'}
+      <h3>Is the game slow with mods?</h3>
+      <label><input type="checkbox" checked={ws.performanceReport} onchange={(e) => switchReport(e.currentTarget)} disabled={session.busy} /> Write a performance report to the game's log</label>
+      <p class="hint">Once a minute in a park: the game's speed, how much of it Tyrant's own code takes, how full the graphics memory is and how many animals come from mods. Tick it, restart the game, play for a few minutes, then send the log file.{ws.framework === 'outdated' ? ' Update Tyrant in game first: older versions have no report.' : ''}</p>
+      {#if ws.performanceReport}
+        <div class="row"><button onclick={() => tab.safely(() => session.platform.reveal(`${ws.gameRoot}\\MelonLoader\\Latest.log`))}>Show log file</button></div>
+      {/if}
     {/if}
   </section>
 {/if}

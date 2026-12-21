@@ -125,11 +125,33 @@ search box.
   `Tyrant-Framework` zip), or a file is missing (download the mod again).
 - **The game updated and a mod stopped working:** game updates can break mods until the framework or the mod is
   updated. Check the [releases page](https://github.com/ViraLCyclopes/Tyrant/releases) and the mod's own page.
+- **The game is slow:** see [The game is slow with mods](#the-game-is-slow-with-mods).
 - **Still stuck:** open an issue on the [issue tracker](https://github.com/ViraLCyclopes/Tyrant/issues) and attach
   `MelonLoader\Latest.log`. With the Tyrant app, **Help → Copy diagnostics** copies what we need to the clipboard.
 
 Only download Tyrant and the framework from the [official releases page](https://github.com/ViraLCyclopes/Tyrant/releases).
 See the [terms of use](../TERMS.md) for the rules on game content and sharing.
+
+### The game is slow with mods
+
+Tyrant can write down what makes it slow. With the Tyrant app: **Workspace → Tyrant in the game → Write a performance
+report to the game's log**. Without the app: make an empty file named `performance-report.flag` in the game folder's
+`UserData\Tyrant` folder (Windows must not add `.txt` to the name). Then restart the game, load your park, play as usual for
+a few minutes with the game's window in front, close the game and send `MelonLoader\Latest.log`. Untick it, or delete the
+file, when you are done.
+
+Each minute in a park gives one report:
+
+- **Performance:** the average frames per second, the longest frame and how many took over a tenth of a second.
+- **Tyrant's own code:** how much of each frame it takes. If this is small, Tyrant's code is not what slows the game; the
+  mods' textures and models still can be.
+- **Per frame:** how long the processor (main and render thread) and the graphics card work on a frame. The largest one
+  sets the speed.
+- **Graphics memory:** what the game uses of what Windows allows it, and how much of that is mod textures. When it says
+  TOO MUCH, a lower texture quality in the game's settings helps, as do fewer mods.
+- **Animals:** how many the park has, and how many come from mods.
+
+Loading screens, menus and times when the game's window is not in front are left out.
 
 ### Cooked textures
 

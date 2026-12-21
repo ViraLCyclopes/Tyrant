@@ -1556,6 +1556,10 @@ export interface OutputStatus {
   optional: boolean;
 }
 
+export interface PerformanceReportParams {
+  on: boolean;
+}
+
 export type PreviewKind = "texture" | "model" | "none";
 
 export interface PreviewMaterial {
@@ -1821,6 +1825,7 @@ export interface WorkspaceStatus {
   frameworkInGame?: string | null;
   frameworkBundled?: string;
   loaderInGame?: string | null;
+  performanceReport?: boolean;
 }
 
 export interface RpcMethods {
@@ -1853,6 +1858,7 @@ export interface RpcMethods {
   "dump.run": { params: DumpRunParams; result: JobStarted };
   "dump.uninstall": { params: void; result: DumperUninstallResult };
   "game.packageFramework": { params: GamePackageFrameworkParams; result: GamePackageFrameworkResult };
+  "game.performanceReport": { params: PerformanceReportParams; result: WorkspaceStatus };
   "install.detect": { params: InstallDetectParams; result: InstallInfo };
   "job.cancel": { params: JobCancelParams; result: JobCancelResult };
   "job.current": { params: void; result: JobCurrentResult };

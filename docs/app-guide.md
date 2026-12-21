@@ -52,7 +52,9 @@ The game folder, your workspace and its outputs.
   The card shows the framework's version in the game and in this Tyrant ("Framework: 0.1.0 in the game · 0.1.0 in this
   Tyrant") and MelonLoader's version. After a Tyrant update that brings a newer framework, Tyrant offers once to
   **Update Tyrant in game**. **Save framework zip…** saves the framework for players without Tyrant.
-  CLI: `tyrant game status|install|update|uninstall|package-framework`.
+  **Write a performance report to the game's log** helps to find out why a modded game is slow (see
+  [installing mods](installing-mods.md#the-game-is-slow-with-mods)); it is off unless you tick it.
+  CLI: `tyrant game status|install|update|uninstall|performance-report|package-framework`.
   After a game update the first start can take minutes; leave the game open until it closes by itself. If no dump comes,
   the error says why: the game closed, it never started (look at Steam), MelonLoader is gone, or it did
   not load Tyrant's dumper. Until then the status line says what it waits for: Steam, MelonLoader, the game's data or the

@@ -92,6 +92,15 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
         return new GamePackageFrameworkResult(path);
     }
 
+    [RpcMethod("game.performanceReport")]
+    public WorkspaceStatus PerformanceReport(PerformanceReportParams p)
+    {
+        var (ws, install) = session.Current();
+        ModLoaderInstaller.SetPerformanceReport(install, p.On);
+        session.Log(ModLoaderInstaller.PerformanceReportSummary(install, p.On));
+        return StatusOf(ws, install, Options.DumperDir);
+    }
+
     [RpcMethod("dump.uninstall")]
     public DumperUninstallResult DumpUninstall()
     {
@@ -211,7 +220,8 @@ public sealed class StudioMethods(StudioSession session, JobManager jobs)
             ModLoaderInstaller.FrameworkStatus(install, componentDir),
             ModLoaderInstaller.InstalledFrameworkVersion(install),
             Tyrant.Framework.Core.FrameworkInfo.Version,
-            ModLoaderInstaller.LoaderVersionInGame(install));
+            ModLoaderInstaller.LoaderVersionInGame(install),
+            ModLoaderInstaller.PerformanceReportOn(install));
     }
 
     private GameInstall Locate(string? gamePath) => gamePath is null ? Options.Locator.Detect() : Options.Locator.FromPath(gamePath);

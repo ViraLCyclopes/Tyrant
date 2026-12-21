@@ -94,6 +94,12 @@ namespace Tyrant.Framework
 
         /// <summary>What the loaded mod textures take on the graphics card.</summary>
         private static long _bytes;
+
+        /// <summary>For the performance report.</summary>
+        public static long LoadedBytes => _bytes;
+
+        public static int LoadedCount => Cache.Count;
+
         private static long _notedBytes;
         private const long NoteEvery = 256L << 20;
 
