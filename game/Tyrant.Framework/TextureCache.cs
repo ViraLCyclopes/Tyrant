@@ -7,8 +7,8 @@ using UnityEngine;
 namespace Tyrant.Framework
 {
     /// <summary>
-    /// Builds each mod texture once per file and slot kind: from the mod's cooked pack when it can, else from the PNG. A
-    /// texture no animal has worn for <see cref="Grace"/> seconds is destroyed (<see cref="TextureLeases"/>) and built again
+    /// Builds each mod texture once per image and slot kind (<see cref="TextureSharing"/>: identical files are one texture):
+    /// from the mod's cooked pack when it can, else from the PNG. A texture no animal has worn for <see cref="Grace"/> seconds is destroyed (<see cref="TextureLeases"/>) and built again
     /// when it is next needed; before, every skin ever shown stayed in memory until the game closed.
     /// </summary>
     /// <summary>A texture's own buffer, read in place.</summary>
@@ -30,6 +30,8 @@ namespace Tyrant.Framework
         private static readonly Dictionary<string, Texture2D?> Cache = new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<Texture> NoFur = new HashSet<Texture>();
         private static readonly TextureLeases Leases = new TextureLeases();
+        private static readonly TextureSharing Sharing = new TextureSharing();
+        private static readonly Func<Replacement, SlotKind, string?> ContentOf = TexturePacks.ContentOf; // one delegate, not one per call
         private static readonly Dictionary<int, Component> Users = new Dictionary<int, Component>();
         private static readonly List<int> Gone = new List<int>();
         private static float _nextSweep;
@@ -75,17 +77,36 @@ namespace Tyrant.Framework
         /// <param name="srgb">The game reads this slot's image as a colour (<see cref="SkinSlotNames.IsSrgb"/>).</param>
         public static Texture2D? Get(Replacement replacement, SlotKind kind, bool srgb, List<string>? held = null, bool pin = false)
         {
-            var key = replacement.FilePath + "|" + kind + (srgb ? "|srgb" : "");
+            var key = Sharing.KeyOf(replacement, kind, srgb, ContentOf);
             if (!Cache.TryGetValue(key, out var texture))
             {
                 texture = Load(replacement, kind, srgb, looseFirst: false);
                 Cache[key] = texture; // a failure is remembered too, so it is reported once
+                if (texture != null) _bytes += BytesOf(texture);
             }
             if (texture == null) return null;
             if (pin) Leases.Pin(key);
             Leases.Touch(key, Time.realtimeSinceStartup);
             held?.Add(key);
             return texture;
+        }
+
+        /// <summary>What the loaded mod textures take on the graphics card.</summary>
+        private static long _bytes;
+        private static long _notedBytes;
+        private const long NoteEvery = 256L << 20;
+
+        private static long BytesOf(Texture2D texture) =>
+            UnityTextureFormats.IsKnown((int)texture.format)
+                ? UnityTextureFormats.DataLength((int)texture.format, texture.width, texture.height, texture.mipmapCount)
+                : TextureLimit.PixelsBefore(texture.width, texture.height, texture.mipmapCount) * 4;
+
+        /// <summary>A log line each time the mod textures reach another 256 MB, so a report of a slow game shows whether they are the reason.</summary>
+        private static void NoteSize()
+        {
+            if (_bytes < _notedBytes + NoteEvery) return;
+            _notedBytes = _bytes / NoteEvery * NoteEvery;
+            FrameworkMod.Log.Msg($"Mod textures in use: {Cache.Count}, {_bytes >> 20} MB of graphics memory (this computer has {SystemInfo.graphicsMemorySize} MB).");
         }
 
         /// <summary>The mod textures this animal wears now (the keys <see cref="Get"/> collected); what it wore before is let go.</summary>
@@ -118,10 +139,13 @@ namespace Tyrant.Framework
                 {
                     if (!Cache.TryGetValue(key, out var texture)) continue;
                     Cache.Remove(key);
+                    Sharing.Forget(key);
                     if (texture == null) continue;
+                    _bytes -= BytesOf(texture);
                     NoFur.Remove(texture);
                     UnityEngine.Object.Destroy(texture);
                 }
+                NoteSize();
             }
             catch (Exception ex)
             {

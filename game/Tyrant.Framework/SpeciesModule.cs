@@ -233,6 +233,10 @@ namespace Tyrant.Framework
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             if (!texture.LoadImage(bytes, false)) { UnityEngine.Object.Destroy(texture); throw new InvalidOperationException("Cannot decode PNG: " + file); }
             texture.name = name;
+            // Nothing reads its pixels again, so the copy in main memory goes; a big picture (a Paleopedia page's) is also
+            // compressed, to a quarter: uncompressed, one of 2560 x 1440 took 28 MB for as long as the game ran.
+            if ((long)texture.width * texture.height > 1024 * 1024 && texture.width % 4 == 0 && texture.height % 4 == 0) texture.Compress(true);
+            texture.Apply(false, true);
             var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
             sprite.name = name;
             return sprite;

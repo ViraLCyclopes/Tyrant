@@ -64,6 +64,23 @@ namespace Tyrant.Framework
             }
         }
 
+        /// <summary>
+        /// What the image a replacement loads is (<see cref="TextureSharing.Content"/>), decided as <see cref="TextureCache"/>
+        /// loads it: the cooked copy when it is usable, else the PNG; null when there is neither.
+        /// </summary>
+        public static string? ContentOf(Replacement replacement, SlotKind kind)
+        {
+            bool Supported(int format) => SystemInfo.SupportsTextureFormat((TextureFormat)format);
+            TexturePackEntry? entry = null;
+            if (ByMod.TryGetValue(replacement.ModId, out var pack)) pack.ByKey?.TryGetValue(Key(replacement.FilePath, kind), out entry);
+            if (!File.Exists(replacement.FilePath))
+                return TexturePack.UsableWithoutSource(entry, Supported) ? TextureSharing.Content(entry!.Fingerprint, entry) : null;
+            TextureFingerprint png;
+            try { png = TextureFingerprint.Of(replacement.FilePath); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return null; } // the load reports it
+            return TextureSharing.Content(png, TexturePack.Usable(entry, png, Supported) ? entry : null);
+        }
+
         /// <summary>The cooked texture, or null when the PNG must be used (not cooked, edited since, unsupported, unreadable).</summary>
         /// <param name="srgb">How the slot reads it; the pack's own flag is not used: before 0.2.5 a pattern map was cooked as linear.</param>
         public static Texture2D? Load(Replacement replacement, SlotKind kind, bool srgb)

@@ -634,3 +634,16 @@ Needs the game. Steps marked **(game)** start the game.
 205. **(app, ask first)** Mods tab: tick every mod with the top box → **Install to game**: one question, one progress bar, and
      mods that are up to date are skipped. Edit two mods, install again and **Cancel** during the second: the first is
      installed, the second stays ticked. Tick a few and **Remove from game**: a mod that is only in the game is named first.
+
+## Many mods, and MelonLoader 0.7.4 or newer
+
+206. **(game, ask first)** With several mods installed, open the Nursery and look at each mod skin as male, female and baby: every
+     one shows its own textures, also skins that use the same image in several places. A skin based on a custom species' starting
+     skin still shows that skin where it has no PNG of its own. `Latest.log` has no new warnings from Tyrant.
+207. **(game, ask first)** A skin whose babies have fur and whose adults are bare: the baby shows its fur, and when it grows up
+     (or the Nursery's age slider goes to adult and back) the fur goes and comes back, with no change of colour or shine
+     beyond that. The same with **Grow fur** for babies only, and the other way round (bare baby, furry adult).
+208. **(game, ask first)** A custom species' Nursery picture, swatch and Paleopedia picture look as sharp as before.
+209. **(game, ask first)** In a park with many modded animals, `Latest.log` has at most a few "Mod textures in use: … MB" lines.
+210. **(ask first)** Unzip MelonLoader 0.7.5 into the game folder over 0.7.3: Workspace says Tyrant's files are there twice and
+     offers **Update Tyrant in game**; after it `version.dll` is gone, `winhttp.dll` stays, and the game loads the mods.

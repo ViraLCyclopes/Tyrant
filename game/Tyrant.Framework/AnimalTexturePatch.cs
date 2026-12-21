@@ -25,6 +25,8 @@ namespace Tyrant.Framework
         private static readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
         /// <summary>The cache keys of the mod textures the animal being dressed wears (TextureCache frees what nobody wears).</summary>
         private static readonly List<string> Held = new List<string>();
+        /// <summary>The shader properties the animal's skin has set so far: what lies under them is not loaded, nor held.</summary>
+        private static readonly HashSet<string> Covered = new HashSet<string>(StringComparer.Ordinal);
         private static readonly HashSet<string> Announced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The game is in its full setup, which calls SetAnimalMaterialVariation itself: Postfix sets every slot after it.</summary>
         private static bool _inFullSetup;
@@ -91,22 +93,24 @@ namespace Tyrant.Framework
             if (renderers.Count == 0) return;
             renderers[0].GetPropertyBlock(Block);
             var changed = false;
+            Covered.Clear();
+            if (addedSkin)
+            {
+                var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
+                changed = SetSkinTextures(modId, entry, directory, male, held: null, pin: false, PatternSlots);
+                if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
+                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, held: null, pin: false, PatternSlots);
+            }
             foreach (var slot in PatternSlots)
             {
                 var property = SkinSlotNames.Property(slot);
+                if (Covered.Contains(property)) continue;
                 var current = Block.GetTexture(property);
                 if (current == null || !FrameworkMod.Replacements.TryGet(current.name, out var replacement)) continue;
                 var texture = TextureCache.Get(replacement, SkinSlotNames.KindOf(slot), TextureCache.IsSrgb(current, SkinSlotNames.KindOf(slot)));
                 if (texture == null || ReferenceEquals(texture, current)) continue;
                 Block.SetTexture(property, texture);
                 changed = true;
-            }
-            if (addedSkin)
-            {
-                var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
-                if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
-                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, held: null, pin: false, PatternSlots);
-                changed |= SetSkinTextures(modId, entry, directory, male, held: null, pin: false, PatternSlots);
             }
             if (changed)
                 foreach (var renderer in renderers) renderer.SetPropertyBlock(Block);
@@ -143,12 +147,32 @@ namespace Tyrant.Framework
             renderers[0].GetPropertyBlock(Block);
             var changed = false;
             Held.Clear();
+            Covered.Clear();
+
+            // An added skin: its PNGs for the animal's sex. Slots it does not provide show the skin under it (a skin based on a
+            // species' starting skin wears that skin's PNGs there), then the replacements below, then the game's textures.
+            // From the top down, so nothing is loaded and held for an animal that does not show it.
+            if (addedSkin)
+            {
+                var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
+                var skinData = Read(SkinDataProperty, animal, "SkinData");
+                var pin = !(animal is Component);
+                if (SetSkinTextures(modId, entry, directory, male, Held, pin))
+                {
+                    changed = true;
+                    if (Announced.Add(entry.Key(modId) + (male ? "|male" : "|female")))
+                        FrameworkMod.Log.Msg($"skin {entry.Key(modId)} ({(male ? "male" : "female")}) on {NameOf(animal)}");
+                }
+                if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
+                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, Held, pin);
+            }
 
             // Replacements of vanilla textures, by texture name.
             if (FrameworkMod.Replacements.Count > 0)
             {
                 foreach (var slot in TextureSlots.All)
                 {
+                    if (Covered.Contains(slot.Property)) continue;
                     var current = Block.GetTexture(slot.Property);
                     if (current == null || !FrameworkMod.Replacements.TryGet(current.name, out var replacement)) continue;
                     // Without a Component to follow, the texture is kept for good.
@@ -161,23 +185,6 @@ namespace Tyrant.Framework
                 }
             }
 
-            // An added skin: its PNGs for the animal's sex; slots it does not provide keep the base skin's textures (a skin based
-            // on a species' starting skin wears that skin's PNGs underneath its own).
-            if (addedSkin)
-            {
-                var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
-                var skinData = Read(SkinDataProperty, animal, "SkinData");
-                var pin = !(animal is Component);
-                if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
-                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, Held, pin);
-                if (SetSkinTextures(modId, entry, directory, male, Held, pin))
-                {
-                    changed = true;
-                    if (Announced.Add(entry.Key(modId) + (male ? "|male" : "|female")))
-                        FrameworkMod.Log.Msg($"skin {entry.Key(modId)} ({(male ? "male" : "female")}) on {NameOf(animal)}");
-                }
-            }
-
             if (changed)
                 foreach (var renderer in renderers) renderer.SetPropertyBlock(Block);
             // What this animal wears from now on; the textures of the skin it wore before are let go.
@@ -186,7 +193,10 @@ namespace Tyrant.Framework
             if (changed && addedSkin) MaterialsModule.AfterSkinTextures(animal);
         }
 
-        /// <summary>A skin's PNGs for one sex onto Block (only those in <paramref name="only"/>, when given); true when it set any.</summary>
+        /// <summary>
+        /// A skin's PNGs for one sex onto Block (only those in <paramref name="only"/>, when given), except where a layer above has
+        /// one (<see cref="Covered"/>); true when it set any.
+        /// </summary>
         private static bool SetSkinTextures(string modId, SkinEntry entry, string directory, bool male, List<string>? held, bool pin, string[]? only = null)
         {
             var files = male ? entry.Male : entry.Female;
@@ -195,11 +205,14 @@ namespace Tyrant.Framework
             foreach (var pair in files)
             {
                 if (only != null && Array.IndexOf(only, pair.Key) < 0) continue;
+                var property = SkinSlotNames.Property(pair.Key);
+                if (Covered.Contains(property)) continue;
                 var path = Path.Combine(directory, pair.Value);
                 if (!ModPaths.IsInside(path, directory)) continue;
                 var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), SkinSlotNames.IsSrgb(pair.Key), held, pin);
                 if (texture == null) continue;
-                Block.SetTexture(SkinSlotNames.Property(pair.Key), texture);
+                Block.SetTexture(property, texture);
+                Covered.Add(property); // only once loaded: a PNG that fails leaves the layer under it showing
                 any = true;
             }
             return any;

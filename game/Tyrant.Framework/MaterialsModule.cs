@@ -35,7 +35,6 @@ namespace Tyrant.Framework
         private const string InfantFurProperty = "_InfantFurMask";
         private const string FuzzProperty = "_FresnelIntensity"; // AnimalShaderData.FresnelIntensityID: only a rim sheen (fur length and coverage come from the masks); the game writes 0 without fur maps
         private const string FurMaskEmpty = "FurMaskEmpty"; // AnimalShaderData.FurMaskEmptyName: the game's blank fur mask
-        private static readonly string[] FurSlots = { "infantFur", "fur" };
         private const string ScaleProperty = "_IridescenceScale";
         private const string PowerProperty = "_IridescencePower";
         private const string BiasProperty = "_IridescenceBias";
@@ -230,7 +229,36 @@ namespace Tyrant.Framework
             _active = Hook(harmony, "PrehistoricKingdom.AnimalMaterials", m => m.Name == "AddUpdateAnimal" && m.IsStatic && m.GetParameters().Length == 3 && m.GetParameters()[0].ParameterType.FullName == "PrehistoricKingdom.IAnimal", nameof(KeywordTranspiler), transpiler: true)
                 && Hook(harmony, "PrehistoricKingdom.AnimalVisuals", m => m.Name == "SetAnimalMaterialVariation", nameof(AfterVariation), transpiler: false)
                 && Hook(harmony, "PrehistoricKingdom.AnimalGrowthManager", m => m.Name == "UpdateGrowth" && m.GetParameters().Length == 1, nameof(AfterGrowth), transpiler: false);
-            if (_active) HookMaterialKeywords(harmony);
+            if (!_active) return;
+            HookMaterialKeywords(harmony);
+            // UpdateFurRequirement makes the game pick the material again as an animal grows up: without it, fur counts for every age.
+            bool Hooked(string name) => Hook(harmony, "PrehistoricKingdom.AnimalMaterials", m => IsFurRequirement(m, name), nameof(BeforeFurRequirement), transpiler: false, prefix: true);
+            _furByAge = Hooked("UpdateFurRequirement") && Hooked("RegisterVisuals");
+        }
+
+        private static bool _furByAge;
+
+        /// <summary>RegisterVisuals and UpdateFurRequirement (IAnimal animal, bool requiresFur): where the game notes whether an animal needs fur.</summary>
+        private static bool IsFurRequirement(MethodInfo m, string name) =>
+            m.Name == name && m.IsStatic && m.GetParameters() is { Length: 2 } p
+            && p[0].ParameterType.FullName == "PrehistoricKingdom.IAnimal" && p[1].ParameterType == typeof(bool);
+
+        /// <summary>
+        /// The fur a mod gives an animal at its present age counts like the game's own, so the game itself changes the material
+        /// when the animal grows into or out of its fur (and a bare adult does not keep the costly fur shader of its youth).
+        /// </summary>
+        private static void BeforeFurRequirement(object __0, ref bool __1)
+        {
+            if (__1 || !_active || __0 == null) return;
+            try
+            {
+                var members = MembersOf(__0.GetType());
+                __1 = ShowsModFur(members, __0, Resolve(__0, members));
+            }
+            catch (Exception ex)
+            {
+                Failed(ex);
+            }
         }
 
         /// <summary>
@@ -339,7 +367,7 @@ namespace Tyrant.Framework
             }
         }
 
-        private static bool Hook(HarmonyLib.Harmony harmony, string typeName, Func<MethodInfo, bool> match, string patch, bool transpiler)
+        private static bool Hook(HarmonyLib.Harmony harmony, string typeName, Func<MethodInfo, bool> match, string patch, bool transpiler, bool prefix = false)
         {
             try
             {
@@ -347,13 +375,16 @@ namespace Tyrant.Framework
                 var methods = type == null ? Array.Empty<MethodInfo>() : AccessTools.GetDeclaredMethods(type).Where(match).ToArray();
                 if (methods.Length == 0)
                 {
-                    FrameworkMod.Log.Warning($"{typeName}: no method for mod materials was found (game updated?); mod materials and iridescence are off.");
+                    FrameworkMod.Log.Warning(prefix
+                        ? $"{typeName}: the game's fur requirement was not found (game updated?); furry young keep the fur shader when they grow up bare."
+                        : $"{typeName}: no method for mod materials was found (game updated?); mod materials and iridescence are off.");
                     return false;
                 }
                 var harmonyMethod = new HarmonyMethod(typeof(MaterialsModule), patch);
                 foreach (var method in methods)
                 {
-                    if (transpiler) harmony.Patch(method, transpiler: harmonyMethod);
+                    if (prefix) harmony.Patch(method, prefix: harmonyMethod);
+                    else if (transpiler) harmony.Patch(method, transpiler: harmonyMethod);
                     else harmony.Patch(method, postfix: harmonyMethod);
                 }
                 return true;
@@ -397,11 +428,10 @@ namespace Tyrant.Framework
             try
             {
                 var members = MembersOf(animal.GetType());
-                if (SkinHasFur(members, animal)) keywords = WithFur(keywords);
                 var found = Resolve(animal, members);
+                if (ShowsModFur(members, animal, found)) keywords = WithFur(keywords);
                 if (found == null) return keywords;
                 if (AgeLooks.Shimmers(found.Override.Iridescence, SkinTypeOf(found.Members, animal))) keywords |= ExtraFeatures;
-                if (AgeLooks.NeedsFurVariant(found.Override.Fur)) keywords = WithFur(keywords);
             }
             catch (Exception ex)
             {
@@ -411,22 +441,42 @@ namespace Tyrant.Framework
         }
 
         /// <summary>
-        /// True when the added skin the animal wears brings a fur mask with fur in it. The game asks only for its own fur maps, and
-        /// since December 2026 names none where a skin has no fur, so a mod's mask there would never be drawn.
+        /// True when the animal shows fur a mod gives it at its present age (the worn skin's masks, or a look): the game asks only
+        /// for its own fur maps, and since December 2026 names none where a skin has no fur, so a mod's would never be drawn.
         /// </summary>
-        private static bool SkinHasFur(Members members, object animal)
+        private static bool ShowsModFur(Members members, object animal, Resolved? found)
+        {
+            var ages = AgeLooks.FurAges(found?.Override.Fur, SkinFurAges(members, animal));
+            return (ages.Baby || ages.Adult) && AgeLooks.ShowsFur(ages, ages.Baby && ages.Adult || !_furByAge ? null : IntegumentOf(members, animal));
+        }
+
+        /// <summary>The ages each skin's own masks have fur at, looked at once per skin and sex.</summary>
+        private static readonly Dictionary<(SkinEntry Skin, bool Male), (bool Baby, bool Adult)> FurOfSkins = new Dictionary<(SkinEntry, bool), (bool, bool)>();
+
+        private static (bool Baby, bool Adult) SkinFurAges(Members members, object animal)
         {
             var skinData = members.SkinData?.GetValue(animal, null);
-            if (!SkinsModule.TryGet(skinData, out var modId, out var entry, out var directory)) return false;
-            var inherited = SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory);
+            if (!SkinsModule.TryGet(skinData, out var modId, out var entry, out var directory)) return (false, false);
             var male = IsMale(members, animal);
-            foreach (var slot in FurSlots)
+            if (FurOfSkins.TryGetValue((entry, male), out var ages)) return ages;
+            var inherited = SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory);
+            bool HasFur(string slot)
             {
                 if (!SlotFile(entry, modId, directory, male, slot, out var texture) && inherited)
                     SlotFile(baseEntry, baseModId, baseDirectory, male, slot, out texture);
-                if (texture != null && !TextureCache.HasNoFur(texture)) return true;
+                return texture != null && !TextureCache.HasNoFur(texture);
             }
-            return false;
+            return FurOfSkins[(entry, male)] = (HasFur("infantFur"), HasFur("fur"));
+        }
+
+        private static readonly MaterialPropertyBlock AgeBlock = new MaterialPropertyBlock();
+
+        /// <summary>How grown the animal's skin is, as the game wrote it last (0 a hatchling, 1 grown); null before it did.</summary>
+        private static float? IntegumentOf(Members members, object animal)
+        {
+            if (!Lods(members, animal)) return null;
+            Renderers[0].GetPropertyBlock(AgeBlock);
+            return AgeBlock.HasFloat(IntegumentId) ? AgeBlock.GetFloat(IntegumentId) : (float?)null;
         }
 
         /// <summary>The fur variant's keywords (AnimalMaterials.CalculateKeywords with a fur map); unchanged while tessellation is off.</summary>

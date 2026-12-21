@@ -78,6 +78,29 @@ namespace Tyrant.Framework.Core
 
         /// <summary>True when the animal needs the shader's fur variant (as a skin with a fur map gets): grow is on or an age is set.</summary>
         public static bool NeedsFurVariant(FurMasks? fur) => fur != null && (fur.Grow == true || fur.Age != null);
+
+        /// <summary>
+        /// The ages that show fur because of a mod: those the fur age names (the other one is black, over any mask), else those
+        /// the worn skin's masks have fur at, every age while grow is on, and an age the look brings a mask for on a skin with fur.
+        /// </summary>
+        /// <param name="skin">The ages the skin's own fur masks have fur at.</param>
+        public static (bool Baby, bool Adult) FurAges(FurMasks? fur, (bool Baby, bool Adult) skin)
+        {
+            if (fur == null) return skin;
+            if (fur.Age != null) return GrownStages(fur.Age, grow: false);
+            var grow = fur.Grow == true;
+            var any = skin.Baby || skin.Adult;
+            bool Brings(MaskSource? mask) => any && mask != null && !mask.Game;
+            return (grow || skin.Baby || Brings(fur.InfantMask ?? fur.Mask), grow || skin.Adult || Brings(fur.Mask));
+        }
+
+        /// <summary>
+        /// True when fur shows at this integument, so the animal needs the tessellated fur shader, which costs a lot to draw. The
+        /// game's own rule (AnimalMaterials.CalculateFurRequirement): only a grown animal is without its baby fur, only a
+        /// hatchling without its adult fur. An unknown integument (null) counts as every age.
+        /// </summary>
+        public static bool ShowsFur((bool Baby, bool Adult) ages, float? integument) =>
+            integument == null ? ages.Baby || ages.Adult : (ages.Baby && integument != 1f) || (ages.Adult && integument != 0f);
     }
 
     /// <summary>
