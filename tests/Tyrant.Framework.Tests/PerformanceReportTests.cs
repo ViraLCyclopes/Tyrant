@@ -94,6 +94,28 @@ public class PerformanceReportTests
     }
 
     [Fact]
+    public void Work_on_another_thread_is_left_out_and_disturbs_nothing()
+    {
+        var clock = new Clock();
+        var meter = clock.Meter();
+
+        meter.Enter(CostPart.Rigs);
+        var other = new Thread(() =>
+        {
+            meter.Enter(CostPart.Sounds);
+            clock.Now += 5;
+        });
+        other.Start();
+        other.Join();
+        clock.Now += 1;
+        meter.Leave();
+
+        var frame = meter.TakeFrame();
+        Assert.Equal(6, frame[(int)CostPart.Rigs]);
+        Assert.Equal(0, frame[(int)CostPart.Sounds]);
+    }
+
+    [Fact]
     public void A_meter_that_is_off_never_reads_the_clock()
     {
         var meter = new CostMeter(() => throw new InvalidOperationException("read"), 1000);

@@ -176,11 +176,9 @@ namespace Tyrant.Framework
 
         // Game.AudioManager.AnimalAudioEvents (a VList<AnimalAudioEvent>): the entry being started for this path holds the animal.
         private static PropertyInfo? AudioManagerProperty;
-        private static FieldInfo? EventsField, ItemsField, AnimalField, DataField, PlayingField, InstField, AudioEventField, InstHandleField;
-        private static PropertyInfo? CountProperty;
+        private static MemberInfo? EventsMember;
         private static bool AudioManagerRead;
-
-        private static readonly List<SoundQueueEntry> Queue = new List<SoundQueueEntry>();
+        private static readonly SoundQueueReader Queue = new SoundQueueReader();
 
         /// <summary>The animal whose queued sound this new instance is (<see cref="SoundOwners.Match"/>); null when none.</summary>
         private static object? AnimalOf(string path, IntPtr instance)
@@ -194,42 +192,11 @@ namespace Tyrant.Framework
             }
             var manager = AudioManagerProperty?.GetValue(null, null);
             if (manager == null) return null;
-            EventsField ??= AccessTools.Field(manager.GetType(), "AnimalAudioEvents");
-            var list = EventsField?.GetValue(manager);
+            var list = Members.Read(EventsMember ??= Members.Find(manager.GetType(), "AnimalAudioEvents"), manager);
             if (list == null) return null;
-            CountProperty ??= AccessTools.Property(list.GetType(), "Count");
-            if (ItemsField == null)
-                foreach (var field in AccessTools.GetDeclaredFields(list.GetType()))
-                    if (field.FieldType.IsArray) { ItemsField = field; break; }
-            if (CountProperty == null || ItemsField == null) return null;
-            var count = (int)CountProperty.GetValue(list, null);
-            if (!(ItemsField.GetValue(list) is Array items)) return null;
-            Queue.Clear();
-            var entries = new List<object?>();
-            for (var i = 0; i < count && i < items.Length; i++)
-            {
-                var entry = items.GetValue(i);
-                entries.Add(entry);
-                if (entry == null)
-                {
-                    Queue.Add(new SoundQueueEntry(false, IntPtr.Zero, null));
-                    continue;
-                }
-                var type = entry.GetType();
-                PlayingField ??= AccessTools.Field(type, "isPlaying");
-                InstField ??= AccessTools.Field(type, "eventInst");
-                DataField ??= AccessTools.Field(type, "eventData");
-                AnimalField ??= AccessTools.Field(type, "animal");
-                if (PlayingField == null || InstField == null || DataField == null || AnimalField == null) return null;
-                var inst = InstField.GetValue(entry);
-                InstHandleField ??= inst == null ? null : AccessTools.Field(inst.GetType(), "handle");
-                var handle = inst != null && InstHandleField != null ? (IntPtr)InstHandleField.GetValue(inst) : IntPtr.Zero;
-                var data = DataField.GetValue(entry);
-                AudioEventField ??= data == null ? null : AccessTools.Field(data.GetType(), "AudioEvent");
-                Queue.Add(new SoundQueueEntry(PlayingField.GetValue(entry) is true, handle, data == null ? null : AudioEventField?.GetValue(data) as string));
-            }
-            var index = SoundOwners.Match(Queue, instance, path);
-            return index < 0 ? null : AnimalField!.GetValue(entries[index]);
+            var animal = Queue.AnimalOf(list, instance, path);
+            if (Queue.TakeProblem() is { } problem) Once("queue", "Sounds for one species or skin are off: " + problem + ".");
+            return animal;
         }
 
         private static void Once(string key, string message)

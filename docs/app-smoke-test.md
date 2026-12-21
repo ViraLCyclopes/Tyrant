@@ -674,3 +674,7 @@ Needs the game. Steps marked **(game)** start the game.
      two minutes: a five-line report comes each minute, with believable FPS, graphics memory and animal counts, and no "unknown".
      None comes in the main menu, while loading or while another window is in front.
 221. **(game, ask first)** With it unticked and the game restarted, `Latest.log` has no performance lines.
+222. **(game, ask first)** Give one animal its own look in the in-game editor, save the park, leave to the main menu and load the park:
+     the animal still has its look, `Latest.log` says "1 single-animal look(s) for save", and `UserData/Tyrant/Looks` has the save's file.
+223. **(game, ask first)** With a mod that replaces a sound for one species only: that species plays it, others keep theirs, and
+     `Latest.log` has no `AccessTools.Field: Could not find field` line about `isPlaying` or `uniqueID`.

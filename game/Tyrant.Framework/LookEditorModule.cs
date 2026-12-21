@@ -664,7 +664,7 @@ namespace Tyrant.Framework
             var type = animal.GetType();
             if (!(Getter(type, "HasValidPersistentID")?.GetValue(animal, null) is true)) return null;
             var id = Getter(type, "PersistentID")?.GetValue(animal, null);
-            return id != null && AccessTools.Field(id.GetType(), "uniqueID")?.GetValue(id) is ulong unique ? unique : (ulong?)null;
+            return AnimalIds.Of(id);
         }
 
         /// <summary>Adds one of our static handlers to a static game event (a parameter of a reference type binds to object).</summary>
