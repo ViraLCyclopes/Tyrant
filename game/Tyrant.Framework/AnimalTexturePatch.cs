@@ -27,6 +27,7 @@ namespace Tyrant.Framework
         private static readonly List<string> Held = new List<string>();
         /// <summary>The shader properties the animal's skin has set so far: what lies under them is not loaded, nor held.</summary>
         private static readonly HashSet<string> Covered = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly HashSet<string> Inspected = new HashSet<string>(StringComparer.Ordinal);
         private static readonly HashSet<string> Announced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The game is in its full setup, which calls SetAnimalMaterialVariation itself: Postfix sets every slot after it.</summary>
         private static bool _inFullSetup;
@@ -54,10 +55,38 @@ namespace Tyrant.Framework
                     FrameworkMod.Log.Warning($"{TypeName}.{VariationName} was not found (game updated?); picking a mutation or moving a colour slider in the Nursery shows the game's pattern map on modded skins.");
                 else // first: a look's masks made from the pattern map (MaterialsModule's postfix) read the mod's
                     harmony.Patch(variation, postfix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(AfterVariation)) { priority = Priority.First });
+                if (variation != null && SkinsModule.HasSkins) TemplateTextures.Install(harmony, type!);
             }
             catch (Exception ex)
             {
                 FrameworkMod.Log.Error($"{TypeName}.{MethodName} could not be patched (game updated?); texture replacements, added skins' textures and animal events are off: {ex.GetBaseException().Message}");
+            }
+            try
+            {
+                var animal = AccessTools.TypeByName("PrehistoricKingdom.Animal");
+                var disable = animal == null ? null : AccessTools.DeclaredMethod(animal, "OnDisable", Type.EmptyTypes);
+                if (disable == null) throw new MissingMethodException("Animal.OnDisable");
+                harmony.Patch(disable, postfix: new HarmonyMethod(typeof(AnimalTexturePatch), nameof(AfterDisable)));
+            }
+            catch (Exception ex)
+            {
+                FrameworkMod.Log.Warning("Animal cleanup will wait for destruction: " + ex.GetBaseException().Message);
+            }
+        }
+
+        // PK drops its addressable users on disable, which may precede Unity destroying the component.
+        private static void AfterDisable(Component __instance)
+        {
+            if (__instance == null) return;
+            try
+            {
+                RigModule.Set(__instance, null);
+                TextureCache.Release(__instance);
+                TemplateTextures.Release(__instance);
+            }
+            catch (Exception ex)
+            {
+                FrameworkMod.Log.Warning("Could not release an animal's mod assets: " + ex.Message);
             }
         }
 
@@ -118,13 +147,14 @@ namespace Tyrant.Framework
 
         // __0: the animal (the extension method's 'this IAnimal'). Not object[] __args: HarmonyX writes the arguments back after
         // such a postfix, and the game's 'in' textures are the animal's own, so its current skin data would be undone.
-        private static void Postfix(object __0)
+        private static void Postfix(object __0, object __1)
         {
             try
             {
                 var animal = __0;
                 if (animal == null) return;
                 ReplaceTextures(animal);
+                TemplateTextures.Assigned(animal, __1);
                 if (animal is Component component)
                     foreach (var mod in FrameworkMod.CodeMods)
                         FrameworkMod.Safe(mod, m => m.OnAnimalSpawned(component), nameof(TyrantMod.OnAnimalSpawned));
@@ -157,14 +187,18 @@ namespace Tyrant.Framework
                 var male = string.Equals(Read(SexProperty, animal, "Sex")?.ToString(), "Male", StringComparison.Ordinal);
                 var skinData = Read(SkinDataProperty, animal, "SkinData");
                 var pin = !(animal is Component);
-                if (SetSkinTextures(modId, entry, directory, male, Held, pin))
+                var inspect = SpeciesMaterialDiagnostics.Enabled && Inspected.Add(entry.Key(modId) + (male ? "|male" : "|female"));
+                var originals = inspect ? new List<string>() : null;
+                if (SetSkinTextures(modId, entry, directory, male, Held, pin, originals: originals))
                 {
                     changed = true;
                     if (Announced.Add(entry.Key(modId) + (male ? "|male" : "|female")))
                         FrameworkMod.Log.Msg($"skin {entry.Key(modId)} ({(male ? "male" : "female")}) on {NameOf(animal)}");
                 }
                 if (SkinsModule.TryGetInherited(skinData, out var baseModId, out var baseEntry, out var baseDirectory))
-                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, Held, pin);
+                    changed |= SetSkinTextures(baseModId, baseEntry, baseDirectory, male, Held, pin, originals: originals);
+                if (originals != null && originals.Count > 0)
+                    FrameworkMod.Log.Msg($"Covered texture slots for {entry.Key(modId)} ({(male ? "male" : "female")}): {string.Join(", ", originals)}");
             }
 
             // Replacements of vanilla textures, by texture name.
@@ -197,7 +231,7 @@ namespace Tyrant.Framework
         /// A skin's PNGs for one sex onto Block (only those in <paramref name="only"/>, when given), except where a layer above has
         /// one (<see cref="Covered"/>); true when it set any.
         /// </summary>
-        private static bool SetSkinTextures(string modId, SkinEntry entry, string directory, bool male, List<string>? held, bool pin, string[]? only = null)
+        private static bool SetSkinTextures(string modId, SkinEntry entry, string directory, bool male, List<string>? held, bool pin, string[]? only = null, List<string>? originals = null)
         {
             var files = male ? entry.Male : entry.Female;
             if (files == null) return false;
@@ -207,15 +241,37 @@ namespace Tyrant.Framework
                 if (only != null && Array.IndexOf(only, pair.Key) < 0) continue;
                 var property = SkinSlotNames.Property(pair.Key);
                 if (Covered.Contains(property)) continue;
-                var path = Path.Combine(directory, pair.Value);
-                if (!ModPaths.IsInside(path, directory)) continue;
-                var texture = TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{pair.Key}", Path.GetFullPath(path)), SkinSlotNames.KindOf(pair.Key), SkinSlotNames.IsSrgb(pair.Key), held, pin);
+                var texture = LoadSlot(modId, entry, directory, pair.Key, pair.Value, held, pin);
                 if (texture == null) continue;
+                if (originals != null) DescribeCovered(property, originals);
                 Block.SetTexture(property, texture);
                 Covered.Add(property); // only once loaded: a PNG that fails leaves the layer under it showing
                 any = true;
             }
             return any;
+        }
+
+        internal static Texture2D? LoadSlot(string modId, SkinEntry entry, string directory, string slot, string file, List<string>? held, bool pin)
+        {
+            var path = Path.Combine(directory, file);
+            if (!ModPaths.IsInside(path, directory)) return null;
+            return TextureCache.Get(new Replacement(modId, $"{entry.Key(modId)}:{slot}", Path.GetFullPath(path)),
+                SkinSlotNames.KindOf(slot), SkinSlotNames.IsSrgb(slot), held, pin);
+        }
+
+        internal static object? CurrentSkin(object animal) => Read(SkinDataProperty, animal, "SkinData");
+
+        // IDs reveal sharing across skins in this session. Never retain or dispose the game's texture.
+        private static void DescribeCovered(string property, List<string> originals)
+        {
+            try
+            {
+                var prior = Block.GetTexture(property);
+                if (prior == null) return;
+                var info = prior is Texture2D image ? $" {image.format} {image.mipmapCount} mips" : "";
+                originals.Add($"{property}=#{prior.GetInstanceID()} {prior.width}x{prior.height}{info}");
+            }
+            catch (Exception) { originals.Add(property + "=unavailable"); }
         }
 
         private static object? Read(Dictionary<Type, PropertyInfo?> cache, object target, string name)

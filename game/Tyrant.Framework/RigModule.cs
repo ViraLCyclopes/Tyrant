@@ -29,6 +29,8 @@ namespace Tyrant.Framework
         {
             public Transform Transform = null!;
             public RigOffset Offset;
+            public bool Translation;
+            public int TransformId;
             public readonly RigBoneState State = new RigBoneState();
             public Vector3 CopiedPosition, CopiedScale;
             public object? Virtual; // the game's VLib.VirtualValueTransform for this bone (a handle on native memory)
@@ -37,6 +39,9 @@ namespace Tyrant.Framework
         private sealed class Animal
         {
             public Component Owner = null!;
+            public IReadOnlyDictionary<string, RigOffset> Rig = null!;
+            public bool Complete = true; // false: a bone of the edit was not found, so it is looked for again
+            public readonly object?[] Lookup = new object?[2];
             public readonly List<Bone> Bones = new List<Bone>();
             public int RootId;
         }
@@ -163,20 +168,46 @@ namespace Tyrant.Framework
         /// <summary>The animal's rig edit (null: none); called whenever its model is chosen (spawn, skin change).</summary>
         public static void Set(object animal, IReadOnlyDictionary<string, RigOffset>? rig)
         {
+            if (Animals.Count == 0 && (rig == null || rig.Count == 0)) return;
             if (!(animal is Component owner) || owner == null) return;
             var id = owner.GetInstanceID();
-            Animals.Remove(id); // the animator and the growth write the bones again next frame: nothing to undo
+            if (Animals.TryGetValue(id, out var previous))
+            {
+                // The same visual setup can run repeatedly. Preserve the last pose so a move is not
+                // applied twice to a bone the animator did not reset. Rebind if the skeleton was replaced.
+                if (ReferenceEquals(previous.Owner, owner) && ReferenceEquals(previous.Rig, rig)
+                    && previous.Complete && StillBound(previous)) return;
+                Animals.Remove(id);
+            }
             if (rig == null || rig.Count == 0) return;
             var byName = new Dictionary<string, Transform>(StringComparer.Ordinal);
             foreach (var t in owner.GetComponentsInChildren<Transform>(true))
-                if (!byName.ContainsKey(t.name)) byName[t.name] = t;
-            var entry = new Animal { Owner = owner };
+            {
+                var name = t.name;
+                if (!byName.ContainsKey(name)) byName[name] = t;
+            }
+            var entry = new Animal { Owner = owner, Rig = rig };
             foreach (var pair in rig)
             {
-                if (byName.TryGetValue(pair.Key, out var t)) entry.Bones.Add(new Bone { Transform = t, Offset = pair.Value });
-                else if (Missing.Add(pair.Key)) FrameworkMod.Log.Warning($"Rig edit bone '{pair.Key}' is not on {owner.name}; it is skipped (game updated?).");
+                var translation = RigBoneState.IsTranslation(pair.Value);
+                if (translation && pair.Value.Move == RigVector3.Zero) continue;
+                if (byName.TryGetValue(pair.Key, out var t))
+                {
+                    entry.Bones.Add(new Bone { Transform = t, TransformId = t.GetInstanceID(), Offset = pair.Value, Translation = translation });
+                    continue;
+                }
+                entry.Complete = false;
+                if (Missing.Add(pair.Key)) FrameworkMod.Log.Warning($"Rig edit bone '{pair.Key}' is not on {owner.name}; it is skipped (game updated?).");
             }
             if (entry.Bones.Count > 0) Animals[id] = entry;
+        }
+
+        private static bool StillBound(Animal animal)
+        {
+            var root = animal.Owner.transform;
+            foreach (var bone in animal.Bones)
+                if (bone.Transform == null || !bone.Transform.IsChildOf(root)) return false;
+            return true;
         }
 
         // ---- step 1: on the animator's values ----
@@ -199,8 +230,16 @@ namespace Tyrant.Framework
             {
                 var t = bone.Transform;
                 if (t == null) continue;
-                var p = t.localPosition;
-                var r = t.localRotation;
+                if (bone.Translation)
+                {
+                    var local = t.localPosition;
+                    var moved = new RigVector3(local.x, local.y, local.z);
+                    if (bone.State.ComposeTranslation(bone.Offset.Move, ref moved))
+                        t.localPosition = local = new Vector3(moved.X, moved.Y, moved.Z);
+                    bone.CopiedPosition = local;
+                    continue;
+                }
+                t.GetLocalPositionAndRotation(out var p, out var r);
                 var s = t.localScale;
                 var position = new RigVector3(p.x, p.y, p.z);
                 var rotation = new RigQuaternion(r.x, r.y, r.z, r.w);
@@ -210,8 +249,7 @@ namespace Tyrant.Framework
                 {
                     p = new Vector3(position.X, position.Y, position.Z);
                     s = new Vector3(scale.X, scale.Y, scale.Z);
-                    t.localPosition = p;
-                    t.localRotation = new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W);
+                    t.SetLocalPositionAndRotation(p, new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W));
                     t.localScale = s;
                 }
                 bone.CopiedPosition = p; // what the game copies into its tree now
@@ -235,12 +273,16 @@ namespace Tyrant.Framework
 
         private static void ComposeGrowth(Animal animal)
         {
+            // Lazily read the current native tree once for all unbound bones in this pass.
+            object? skeleton = null, tree = null;
             foreach (var bone in animal.Bones)
             {
-                var v = VirtualOf(animal, bone);
+                var v = VirtualOf(animal, bone, ref skeleton, ref tree);
                 if (v == null) continue;
                 _readPosition!(v, out var px, out var py, out var pz);
-                _readScale!(v, out var sx, out var sy, out var sz);
+                // Validate both compiled getters once. Subsequent translation edits only need position.
+                float sx = 0, sy = 0, sz = 0;
+                if (!bone.Translation || (_compiled && !_readChecked)) _readScale!(v, out sx, out sy, out sz);
                 if (_compiled && !_readChecked)
                 {
                     // Once: the compiled reads must give what reflection gives, or reflection is used from here on.
@@ -254,18 +296,18 @@ namespace Tyrant.Framework
                     }
                 }
                 var p = new Vector3(px, py, pz);
-                var s = new Vector3(sx, sy, sz);
+
                 var o = bone.Offset;
                 // Only where the growth job wrote over what step 1 left (never the grounder's root, never a bone it left alone).
                 if (!Near(p, bone.CopiedPosition, Same))
                 {
                     var g = new RigVector3(p.x, p.y, p.z);
-                    var composed = o.Move + o.Rotate.Rotate(o.Scale * g);
+                    var composed = o.Move + (bone.Translation ? g : o.Rotate.Rotate(o.Scale * g));
                     Write(_writePosition!, _localPosition!, v, composed);
                 }
-                if (!Near(s, bone.CopiedScale, 1e-4f))
+                if (!bone.Translation && !Near(new Vector3(sx, sy, sz), bone.CopiedScale, 1e-4f))
                 {
-                    var composed = o.Scale * new RigVector3(s.x, s.y, s.z);
+                    var composed = o.Scale * new RigVector3(sx, sy, sz);
                     Write(_writeScale!, _localScale!, v, composed);
                 }
             }
@@ -284,28 +326,39 @@ namespace Tyrant.Framework
         }
 
         /// <summary>The bone's handle in the game's tree; checked every time (a respawned skeleton gets a new tree).</summary>
-        private static object? VirtualOf(Animal animal, Bone bone)
+        private static object? VirtualOf(Animal animal, Bone bone, ref object? skeleton, ref object? tree)
         {
             var t = bone.Transform;
             if (t == null) return null;
-            if (bone.Virtual != null && _created!(bone.Virtual) && _id!(bone.Virtual) == t.GetInstanceID())
+            if (bone.Virtual != null && _created!(bone.Virtual) && _id!(bone.Virtual) == bone.TransformId)
                 return bone.RootIdIsThis(animal) ? null : bone.Virtual;
             bone.Virtual = null;
-            var native = _native!.GetValue(animal.Owner, null);
-            var skeleton = _skeleton!.GetValue(_valueCopy!.GetValue(native, null));
-            var tree = _transformTree!.GetValue(skeleton, null);
-            var args = new object?[] { t, null };
-            if (!(bool)_tryGet!.Invoke(tree, args) || args[1] == null) return null; // not built yet: asked again next frame
-            if (animal.RootId == 0 && _tryGetBone != null && _rootBone != null)
+            if (tree == null)
             {
-                var root = new object?[] { _rootBone, null };
-                if ((bool)_tryGetBone.Invoke(skeleton, root) && root[1] != null) animal.RootId = (int)_transformId!.GetValue(root[1], null);
+                var native = _native!.GetValue(animal.Owner, null);
+                skeleton = _skeleton!.GetValue(_valueCopy!.GetValue(native, null));
+                tree = _transformTree!.GetValue(skeleton, null);
             }
-            bone.Virtual = args[1];
+            var args = animal.Lookup;
+            try
+            {
+                args[0] = t;
+                if (!(bool)_tryGet!.Invoke(tree, args) || args[1] == null) return null;
+                var handle = args[1];
+                if (animal.RootId == 0 && _tryGetBone != null && _rootBone != null)
+                {
+                    args[0] = _rootBone;
+                    args[1] = null;
+                    if ((bool)_tryGetBone.Invoke(skeleton, args) && args[1] != null)
+                        animal.RootId = (int)_transformId!.GetValue(args[1], null);
+                }
+                bone.Virtual = handle;
+            }
+            finally { args[0] = args[1] = null; }
             return bone.RootIdIsThis(animal) ? null : bone.Virtual;
         }
 
-        private static bool RootIdIsThis(this Bone bone, Animal animal) => animal.RootId != 0 && bone.Transform != null && bone.Transform.GetInstanceID() == animal.RootId;
+        private static bool RootIdIsThis(this Bone bone, Animal animal) => animal.RootId != 0 && bone.TransformId == animal.RootId;
 
         // ---- after the write-back: what each bone ends the frame as ----
 
@@ -319,8 +372,13 @@ namespace Tyrant.Framework
                     {
                         var t = bone.Transform;
                         if (t == null) continue;
-                        var p = t.localPosition;
-                        var r = t.localRotation;
+                        if (bone.Translation)
+                        {
+                            var local = t.localPosition;
+                            bone.State.NoteFinalPosition(new RigVector3(local.x, local.y, local.z));
+                            continue;
+                        }
+                        t.GetLocalPositionAndRotation(out var p, out var r);
                         var s = t.localScale;
                         bone.State.NoteFinal(new RigVector3(p.x, p.y, p.z), new RigQuaternion(r.x, r.y, r.z, r.w), new RigVector3(s.x, s.y, s.z));
                     }

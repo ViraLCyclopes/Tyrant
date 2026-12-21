@@ -30,7 +30,7 @@ namespace Tyrant.Framework
         private const string RampProperty = "_IridescenceTexture";
         private const string MaskProperty = "_IridescenceMask";
         private const string StrengthProperty = "_IridescenceStrength";
-        private const string DroopProperty = "_DroopDirection"; // AnimalShaderData.FuzzDroopinessDirectionID
+        private const string DroopProperty = GrowthLook.DroopProperty; // AnimalShaderData.FuzzDroopinessDirectionID
         private const string AdultFurProperty = "_AdultFurMask";
         private const string InfantFurProperty = "_InfantFurMask";
         private const string FuzzProperty = "_FresnelIntensity"; // AnimalShaderData.FresnelIntensityID: only a rim sheen (fur length and coverage come from the masks); the game writes 0 without fur maps
@@ -106,7 +106,7 @@ namespace Tyrant.Framework
         private static bool _materialFlagRead;
         private static readonly Dictionary<Type, Members> MembersByType = new Dictionary<Type, Members>();
         private static readonly Dictionary<(Type, string), FieldInfo?> Fields = new Dictionary<(Type, string), FieldInfo?>();
-        private static readonly Dictionary<Type, PropertyInfo?> GrowthAnimal = new Dictionary<Type, PropertyInfo?>();
+        private static readonly Dictionary<Type, Func<object, object?>> GrowthAnimal = new();
         private static MethodInfo? _autoSetMaterial;
         private static bool _autoSetMaterialRead;
         private static (int Off, int Fur, int Extra)? _furKeywords; // AnimalMaterialKeywords' TessellationOff, TessellationFur, ExtraFeatures
@@ -155,7 +155,7 @@ namespace Tyrant.Framework
         public static void SetLive(LookScope scope, string key, string materialName, MaterialOverride? draft)
         {
             Live.Set(scope, key, materialName, draft == null || draft.IsEmpty ? null : Prepared(draft));
-            Merged.Clear();
+            ClearLayers();
             _sweepDue = true;
         }
 
@@ -166,10 +166,12 @@ namespace Tyrant.Framework
         public static void SetPreviewLook(object? animal, string? materialName, MaterialOverride? draft)
         {
             var clear = animal == null || materialName == null || draft == null || draft.IsEmpty;
+            if (_previewAnimal?.Target is object previous) Growth.Remove(previous);
+            if (animal != null) Growth.Remove(animal);
             _previewAnimal = clear ? null : new WeakReference(animal);
             _previewMaterial = clear ? null : materialName;
             _previewBlock = clear ? null : Prepared(draft!);
-            Merged.Clear();
+            Merged.Clear(); // unrelated park animals keep their growth settings
             _sweepDue = true;
         }
 
@@ -180,7 +182,7 @@ namespace Tyrant.Framework
         public static void SetAnimalLooks(AnimalLooks? looks)
         {
             Saved.Use(looks);
-            Merged.Clear();
+            ClearLayers();
             _sweepDue = true;
         }
 
@@ -253,7 +255,9 @@ namespace Tyrant.Framework
             try
             {
                 var members = MembersOf(__0.GetType());
-                __1 = ShowsModFur(members, __0, Resolve(__0, members));
+                var cached = GrowthFor(__0, members);
+                __1 = cached == null ? ShowsModFur(members, __0, Resolve(__0, members))
+                    : ShowsFurAtCurrentAge(members, __0, cached.Look.Fur ?? cached.Look.FromSkin(SkinFurAges(members, __0)));
             }
             catch (Exception ex)
             {
@@ -323,7 +327,7 @@ namespace Tyrant.Framework
         private static void Build()
         {
             _table = MaterialTable.Build(_mods, out var messages);
-            Merged.Clear();
+            ClearLayers();
             foreach (var message in messages) FrameworkMod.Log.Warning(message);
             SpeciesBlocks.Clear();
             SkinBlocks.Clear();
@@ -446,7 +450,13 @@ namespace Tyrant.Framework
         /// </summary>
         private static bool ShowsModFur(Members members, object animal, Resolved? found)
         {
-            var ages = AgeLooks.FurAges(found?.Override.Fur, SkinFurAges(members, animal));
+            var masks = found?.Override.Fur;
+            var skin = masks?.Age != null || masks?.Grow == true ? default : SkinFurAges(members, animal);
+            return ShowsFurAtCurrentAge(members, animal, AgeLooks.FurAges(masks, skin));
+        }
+
+        private static bool ShowsFurAtCurrentAge(Members members, object animal, (bool Baby, bool Adult) ages)
+        {
             return (ages.Baby || ages.Adult) && AgeLooks.ShowsFur(ages, ages.Baby && ages.Adult || !_furByAge ? null : IntegumentOf(members, animal));
         }
 
@@ -474,8 +484,9 @@ namespace Tyrant.Framework
         /// <summary>How grown the animal's skin is, as the game wrote it last (0 a hatchling, 1 grown); null before it did.</summary>
         private static float? IntegumentOf(Members members, object animal)
         {
-            if (!Lods(members, animal)) return null;
-            Renderers[0].GetPropertyBlock(AgeBlock);
+            var first = FirstLod(members, animal);
+            if (first == null) return null;
+            first.GetPropertyBlock(AgeBlock);
             return AgeBlock.HasFloat(IntegumentId) ? AgeBlock.GetFloat(IntegumentId) : (float?)null;
         }
 
@@ -569,23 +580,93 @@ namespace Tyrant.Framework
         /// </summary>
         public static void AfterSkinTextures(object animal) => Reapply(animal, keywords: false);
 
-        // __args[0]: the AnimalGrowthFlags; only a Material update writes _IridescenceStrength (the rest is bones and shapes).
-        private static void AfterGrowth(object __instance, object[] __args)
+        // An animal may be pooled. Cache the result only after a full application and check its current
+        // identity before both growth hooks. The weak key does not keep a removed animal alive.
+        private sealed class GrowthState
         {
-            if (!_active || __instance == null || (__args.Length > 0 && !UpdatesMaterial(__args[0]))) return;
-            object? animal;
+            public object Skin = null!;
+            public Material Material = null!;
+            public bool Male;
+            public ulong? AnimalId;
+            public GrowthLook Look = null!;
+        }
+
+        private static ConditionalWeakTable<object, GrowthState> Growth = new();
+
+        private static void ClearLayers()
+        {
+            Merged.Clear();
+            Growth = new ConditionalWeakTable<object, GrowthState>();
+        }
+
+        private static ulong? LookId(Members members, object animal) =>
+            Live.HasAnimals || !Saved.IsEmpty ? IdOf(members, animal) : null;
+
+        private static GrowthState? GrowthFor(object animal, Members members)
+        {
+            if (!Growth.TryGetValue(animal, out var state)) return null;
+            if (ReferenceEquals(state.Skin, members.ReadSkin(animal)) &&
+                ReferenceEquals(state.Material, members.ReadMaterial(animal)) &&
+                state.Male == members.ReadMale(animal) && state.AnimalId == LookId(members, animal)) return state;
+            Growth.Remove(animal);
+            return null;
+        }
+
+        // Only warm the cache on growth. Loading a preview or opening the editor should not fetch any extra maps.
+        private static void RememberGrowth(object animal, Members members, MaterialOverride? look)
+        {
+            var skin = members.ReadSkin(animal);
+            if (skin == null || !(members.ReadMaterial(animal) is Material material) || material == null) return;
+            Growth.Add(animal, new GrowthState
+            {
+                Skin = skin, Material = material, Male = members.ReadMale(animal), AnimalId = LookId(members, animal),
+                Look = new GrowthLook(look)
+            });
+        }
+
+        // PK's material growth pass writes maturity, integument, droop and iridescence strength.
+        // The first two are PK inputs. Only the last two can be overridden by a Tyrant look.
+        private static void AfterGrowth(object __instance, object __0)
+        {
+            if (!_active || __instance == null) return;
             try
             {
+                if (!UpdatesMaterial(__0)) return;
                 var type = __instance.GetType();
-                if (!GrowthAnimal.TryGetValue(type, out var property)) GrowthAnimal[type] = property = AccessTools.Property(type, "Animal");
-                animal = property?.GetValue(__instance, null);
+                if (!GrowthAnimal.TryGetValue(type, out var read))
+                    GrowthAnimal[type] = read = Reader(AccessTools.Property(type, "Animal"));
+                var animal = read(__instance);
+                if (animal == null) return;
+                var members = MembersOf(animal.GetType());
+                var cached = GrowthFor(animal, members);
+                if (cached == null || !RefreshGrowth(animal, members, cached.Look))
+                    ApplyTo(animal, fromHook: true, growth: true);
             }
-            catch (Exception ex)
-            {
-                Failed(ex);
-                return;
-            }
-            Apply(animal, fromHook: true);
+            catch (Exception ex) { Failed(ex); }
+        }
+
+        private static void WriteStrength(IridescenceSettings i, Members members, object animal, Written record, bool fromHook)
+        {
+            // From the baby strength (0 when left out, the game's own) to the adult one (Tyrant's, else the game's), by
+            // the integument the game wrote just before; both vary between animals alike.
+            var variation = MaterialTable.EffectiveVariation(i);
+            var id = IdOf(members, animal);
+            var adult = i.Strength != null ? MaterialStrength.For(i.Strength.For(SkinTypeOf(members, animal)), variation, id) : GameStrength(members, animal);
+            var baby = MaterialStrength.For(i.BabyStrength ?? 0, variation, id);
+            SetGameFloat(record, StrengthProperty, StrengthId, AgeLooks.Strength(baby, adult, Block.GetFloat(IntegumentId)), fromHook);
+        }
+
+        private static bool RefreshGrowth(object animal, Members members, GrowthLook look)
+        {
+            if (!look.WritesBlock) return true;
+            if (!Lods(members, animal) || !WrittenTo.TryGetValue(Renderers[0], out var record)) return false;
+            Renderers[0].GetPropertyBlock(Block);
+            Writing.Clear();
+            if (look.Droop is float[] v)
+                SetGameVector(record, DroopProperty, DroopId, new Vector4(v[0], v[1], v[2], v[3]), true);
+            if (look.Strength != null) WriteStrength(look.Strength, members, animal, record, true);
+            foreach (var renderer in Renderers) renderer.SetPropertyBlock(Block);
+            return true;
         }
 
         // ---- the editor's API ----
@@ -830,13 +911,15 @@ namespace Tyrant.Framework
         }
 
         /// <param name="fromHook">True right after the game wrote its per-animal values (strength, droop); false for an editor re-apply.</param>
-        private static void ApplyTo(object animal, bool fromHook)
+        private static void ApplyTo(object animal, bool fromHook, bool growth = false)
         {
+            Growth.Remove(animal);
             var members = MembersOf(animal.GetType());
             var found = Resolve(animal, members);
             if (found == null)
             {
                 if (_wrote) Forget(members, animal, fromHook);
+                if (growth) RememberGrowth(animal, members, null);
                 return;
             }
             if (!Lods(members, animal)) return;
@@ -879,16 +962,7 @@ namespace Tyrant.Framework
                     SetVector(MaskStProperty, MaskStId, new Vector4(i.Tiling?[0] ?? 1, i.Tiling?[1] ?? 1, i.Offset?[0] ?? 0, i.Offset?[1] ?? 0));
                 if (ramp != null) SetTexture(RampProperty, RampId, ramp);
                 if (mask != null) SetTexture(MaskProperty, MaskId, mask);
-                if (AgeLooks.WritesStrength(i))
-                {
-                    // From the baby strength (0 when left out, the game's own) to the adult one (Tyrant's, else the game's), by
-                    // the integument the game wrote just before; both vary between animals alike.
-                    var variation = MaterialTable.EffectiveVariation(i);
-                    var id = IdOf(members, animal);
-                    var adult = i.Strength != null ? MaterialStrength.For(i.Strength.For(SkinTypeOf(members, animal)), variation, id) : GameStrength(members, animal);
-                    var baby = MaterialStrength.For(i.BabyStrength ?? 0, variation, id);
-                    SetGameFloat(record, StrengthProperty, StrengthId, AgeLooks.Strength(baby, adult, Block.GetFloat(IntegumentId)), fromHook);
-                }
+                if (AgeLooks.WritesStrength(i)) WriteStrength(i, members, animal, record, fromHook);
             }
             // Fur, through the masks (the shader's fur height is lerp(infant mask R, adult mask R, integument) × _Length): an age
             // the fur age leaves bare gets black; an age that should have fur keeps the block's PNG or the game's own mask, else
@@ -912,6 +986,7 @@ namespace Tyrant.Framework
                 foreach (var renderer in Renderers) fromGame.Users.Add(renderer);
             foreach (var renderer in Renderers) renderer.SetPropertyBlock(Block);
             Remember(first, before, record);
+            if (growth) RememberGrowth(animal, members, o);
 
             var skin = found.SkinKey ?? found.VanillaKey;
             if (Reported.Add(("on", skin ?? found.Species, "")))
@@ -1048,8 +1123,9 @@ namespace Tyrant.Framework
         /// <summary>No layer changes the animal's material now: the keys Tyrant wrote on its renderers go back, then they are forgotten.</summary>
         private static void Forget(Members members, object animal, bool fromHook)
         {
-            if (!Lods(members, animal) || !WrittenTo.TryGetValue(Renderers[0], out var before)) return;
-            WrittenTo.Remove(Renderers[0]);
+            var first = FirstLod(members, animal);
+            if (first == null || !WrittenTo.TryGetValue(first, out var before) || !Lods(members, animal)) return;
+            WrittenTo.Remove(first);
             Renderers[0].GetPropertyBlock(Block);
             Writing.Clear();
             Restore(before, members.BaseMaterial?.GetValue(animal, null) as Material, null, fromHook);
@@ -1142,7 +1218,7 @@ namespace Tyrant.Framework
             var covered = _table.CoversSpecies(species) || (own && _table.CoversSkin(modId, entry.Id)) || (inherited && _table.CoversSkin(baseModId, baseEntry.Id))
                 || (!string.IsNullOrEmpty(skinName) && _table.CoversVanillaSkinsOf(species)) || Live.CoversSpecies(species)
                 || (Live.HasSkins && Live.CoversSkin(own ? entry.Key(modId) : string.IsNullOrEmpty(skinName) || species == null ? null : species + "/" + skinName));
-            var id = Live.HasAnimals || !Saved.IsEmpty ? IdOf(members, animal) : null;
+            var id = LookId(members, animal);
             // The Nursery preview's Next created draft (it has no id of its own): by the object, while one is set.
             var preview = _previewBlock != null && ReferenceEquals(_previewAnimal?.Target, animal);
             if (!covered && !preview && !(id is ulong known && (Live.CoversAnimal(known) || Saved.Has(known)))) return null;
@@ -1506,7 +1582,7 @@ namespace Tyrant.Framework
         /// <summary>Forgets the ramps and masks no table, live or saved block uses, and destroys the textures made for them.</summary>
         private static void Sweep()
         {
-            Merged.Clear(); // lets go of layers replaced since (a saved look prepared again)
+            Merged.Clear(); // the edit that scheduled the sweep already invalidated affected growth settings
             Pool.Retain(_table.Blocks.Concat(Live.Blocks).Concat(Saved.Blocks).Concat(_previewBlock == null ? Enumerable.Empty<MaterialOverride>() : new[] { _previewBlock }));
             Drop(Ramps, ramp => Pool.Contains(ramp));
             Drop(FileMasks, mask => Pool.Contains(mask));
@@ -1644,6 +1720,13 @@ namespace Tyrant.Framework
 
         // ---- reflection and helpers ----
 
+        private static Func<object, object?> Reader(PropertyInfo? property)
+        {
+            if (property == null) return _ => null;
+            try { return CompiledAccess.Getter<object>(property); }
+            catch (Exception) { return animal => property.GetValue(animal, null); }
+        }
+
         private sealed class Members
         {
             public Members(Type type)
@@ -1668,8 +1751,24 @@ namespace Tyrant.Framework
                 {
                     // no Male in the game's Sex: every animal counts as female for masks from a map
                 }
+                ReadSkin = Reader(SkinData);
+                ReadMaterial = Reader(BaseMaterial);
+                ReadMale = animal => IsMale(this, animal);
+                if (Sex != null && Male != null)
+                {
+                    try
+                    {
+                        var read = CompiledAccess.Getter<int>(Sex);
+                        var male = Convert.ToInt32(Male);
+                        ReadMale = animal => read(animal) == male;
+                    }
+                    catch (Exception) { } // use the reflection reader
+                }
             }
 
+            public Func<object, object?> ReadSkin { get; }
+            public Func<object, object?> ReadMaterial { get; }
+            public Func<object, bool> ReadMale { get; }
             public PropertyInfo? BaseData { get; }
             public PropertyInfo? SkinData { get; }
 
@@ -1774,6 +1873,15 @@ namespace Tyrant.Framework
             if (!(members.HasValidPersistentId?.GetValue(animal, null) is bool valid) || !valid) return null;
             var id = members.PersistentId?.GetValue(animal, null);
             return id != null && FieldOf(id, "uniqueID")?.GetValue(id) is ulong unique ? unique : (ulong?)null;
+        }
+
+        // Growth runs even for unmodified animals. Only visit the other LODs if a block needs writing.
+        private static Renderer? FirstLod(Members members, object animal)
+        {
+            if (members.Lods?.GetValue(animal, null) is IEnumerable items)
+                foreach (var item in items)
+                    if (item is Renderer renderer && renderer != null) return renderer;
+            return null;
         }
 
         /// <summary>IAnimal.Lods into <see cref="Renderers"/>; false when there are none.</summary>

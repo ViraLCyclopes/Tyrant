@@ -17,16 +17,21 @@ namespace Tyrant.Framework
         // An entry with no rule asset (inline-only) has no rule name; it is always kept where it is.
         private const string Inline = "";
 
-        /// <summary>
-        /// Puts the species' own profile on <paramref name="data"/> through <paramref name="editor"/>, which copies the brain, its combat
-        /// and shared rows on the way down and points their back-references (Parent, animalData) at the copies.
-        /// </summary>
-        public static void Apply(ScriptableObject data, SpeciesBehaviour behaviour, IReadOnlyList<object> vanillaAnimals, string owner, AnimalFieldEditor editor)
+        public static Dictionary<string, ScriptableObject> IndexProfiles(IEnumerable<object> vanillaAnimals)
         {
             var profiles = new Dictionary<string, ScriptableObject>(StringComparer.Ordinal);
             foreach (var animal in vanillaAnimals)
                 if (Get(Get(Get(Get(animal, "brain"), "combat"), "shared"), "combatProfile") is ScriptableObject profile && profile != null && !profiles.ContainsKey(profile.name))
                     profiles.Add(profile.name, profile);
+            return profiles;
+        }
+
+        /// <summary>
+        /// Puts the species' own profile on <paramref name="data"/> through <paramref name="editor"/>, which copies the brain, its combat
+        /// and shared rows on the way down and points their back-references (Parent, animalData) at the copies.
+        /// </summary>
+        public static void Apply(ScriptableObject data, SpeciesBehaviour behaviour, Dictionary<string, ScriptableObject> profiles, string owner, AnimalFieldEditor editor)
+        {
             if (!profiles.TryGetValue(behaviour.StartFrom, out var start))
                 throw new InvalidOperationException($"{owner}: behaviour profile '{behaviour.StartFrom}' is not in the game");
             var entriesField = AccessTools.Field(start.GetType(), "aggressionProfileEntries")

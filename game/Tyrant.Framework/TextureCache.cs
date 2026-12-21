@@ -81,6 +81,7 @@ namespace Tyrant.Framework
             if (!Cache.TryGetValue(key, out var texture))
             {
                 texture = Load(replacement, kind, srgb, looseFirst: false);
+                if (texture == null) key = Sharing.Failed(key, replacement, kind, srgb);
                 Cache[key] = texture; // a failure is remembered too, so it is reported once
                 if (texture != null) _bytes += BytesOf(texture);
             }
@@ -119,6 +120,12 @@ namespace Tyrant.Framework
             else Users[id] = animal;
         }
 
+        public static void Release(Component animal)
+        {
+            var id = animal.GetInstanceID();
+            if (Users.Remove(id)) Leases.Release(id, Time.realtimeSinceStartup);
+        }
+
         /// <summary>Every frame (FrameworkMod.OnUpdate); every few seconds it lets go of animals that are gone and destroys unworn textures.</summary>
         public static void Tick()
         {
@@ -135,6 +142,7 @@ namespace Tyrant.Framework
                     Users.Remove(id);
                     Leases.Release(id, now);
                 }
+                TemplateTextures.KeepPending(Leases, now);
                 foreach (var key in Leases.Collect(now, Grace))
                 {
                     if (!Cache.TryGetValue(key, out var texture)) continue;

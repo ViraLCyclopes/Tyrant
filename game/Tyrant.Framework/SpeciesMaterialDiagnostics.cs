@@ -9,6 +9,9 @@ namespace Tyrant.Framework
     // Observe the final material, after PK's asynchronous texture and preview setup.
     internal static class SpeciesMaterialDiagnostics
     {
+        // Walking all renderers of every animal each second is only useful while diagnosing a prefab.
+        public static readonly bool Enabled = Environment.GetEnvironmentVariable("TYRANT_SPECIES_DIAGNOSTICS") == "1";
+
         private sealed class Entry
         {
             public GameObject Root = null!;

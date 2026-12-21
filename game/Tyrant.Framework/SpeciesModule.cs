@@ -97,7 +97,8 @@ namespace Tyrant.Framework
 
         public static void Tick()
         {
-            EnsureReady();
+            // Init, Awake and InitializeNativeData still check each new database synchronously.
+            if (!RegistrationSettled) EnsureReady();
             SpeciesMaterialDiagnostics.Tick();
             SpeciesPaleopedia.Tick();
         }
@@ -129,18 +130,26 @@ namespace Tyrant.Framework
                 return;
             }
             // Only vanilla templates: snapshot before appending, so load order cannot change inheritance.
-            var originals = list.Cast<object>().ToList();
+            var originalCount = list.Count;
+            var originals = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var animal in list.Cast<object>())
+                if (animal != null && Field(animal, "speciesID") is string key && !originals.ContainsKey(key)) originals.Add(key, animal);
+            var registered = new HashSet<string>(originals.Keys, StringComparer.Ordinal);
+            Dictionary<string, ScriptableObject>? profiles = null;
+            var timer = new System.Diagnostics.Stopwatch();
             foreach (var mod in _mods)
             foreach (var entry in mod.Manifest.Species)
             {
                 var id = entry.Key(mod.Manifest.Id);
+                timer.Restart();
                 ScriptableObject? data = null;
+                Sprite? icon = null, swatch = null;
                 try
                 {
                     SpeciesStats.RequireCurrent(entry);
-                    if (list.Cast<object>().Any(a => Field(a, "speciesID") as string == id))
+                    if (registered.Contains(id))
                         throw new InvalidOperationException("species identity already exists");
-                    var template = originals.FirstOrDefault(a => string.Equals(Field(a, "speciesID") as string, entry.Base, StringComparison.Ordinal));
+                    originals.TryGetValue(entry.Base, out var template);
                     if (!(template is ScriptableObject source)) throw new InvalidOperationException("vanilla regular-animal template not found: " + entry.Base);
                     if (list.Count >= ushort.MaxValue) throw new InvalidOperationException("native species index limit reached");
                     var prefab = entry.Prefab == null ? null : LoadPrefab(mod.Directory, entry.Prefab);
@@ -152,7 +161,11 @@ namespace Tyrant.Framework
                         return AnimalFieldEditor.ShallowClone(value);
                     });
                     // The species' own profile first: record edits then land on its copy, never on the vanilla one.
-                    if (entry.Behaviour != null) SpeciesBehaviourBuilder.Apply(data, entry.Behaviour, originals, id, fieldEditor);
+                    if (entry.Behaviour != null)
+                    {
+                        profiles ??= SpeciesBehaviourBuilder.IndexProfiles(list.Cast<object>().Take(originalCount));
+                        SpeciesBehaviourBuilder.Apply(data, entry.Behaviour, profiles, id, fieldEditor);
+                    }
                     fieldEditor.Apply(data, SpeciesBehaviours.FieldsToApply(entry), f => SpeciesBehaviours.AlwaysApply(entry, f));
                     ApplyHabitatOverrides(data, entry);
                     data.name = id;
@@ -165,7 +178,7 @@ namespace Tyrant.Framework
                     if (entry.Cost.HasValue) Set(data, "cost", entry.Cost.Value);
                     ApplyStats(data, entry.Stats);
                     ApplyText(data, id, entry.Texts);
-                    if (entry.Icon != null) Set(data, "heroRender", LoadSprite(mod.Directory, entry.Icon, id + ".icon"));
+                    if (entry.Icon != null) Set(data, "heroRender", icon = LoadSprite(mod.Directory, entry.Icon, id + ".icon"));
                     if (entry.PaleopediaPicture != null) UsePaleopediaPicture(data, mod.Directory, entry.PaleopediaPicture, id);
                     var sourceSkins = Field(data, "skinsData") as IList ?? throw new MissingFieldException("skinsData");
                     if (sourceSkins.Count == 0) throw new InvalidOperationException("template has no skins");
@@ -177,25 +190,28 @@ namespace Tyrant.Framework
                     Set(skin, "mainData", data);
                     // Variation assets remain read-only templates; per-skin colors clone them when changed.
                     if (entry.StartingSkinName != null) Set(skin, "skinName", entry.StartingSkinName);
-                    if (entry.Swatch != null) Set(skin, "skinThumbnail", LoadSprite(mod.Directory, entry.Swatch, id + ".swatch"));
+                    if (entry.Swatch != null) Set(skin, "skinThumbnail", swatch = LoadSprite(mod.Directory, entry.Swatch, id + ".swatch"));
                     skins.Add(skin);
                     PortraitModule.Register(skin, mod.Directory, entry.Portraits);
                     Set(data, "skinsData", skins);
                     var nativeId = AccessTools.Field(data.GetType(), "NativeSpeciesID") ?? throw new MissingFieldException("NativeSpeciesID");
                     nativeId.SetValue(data, Activator.CreateInstance(nativeId.FieldType, new object[] { (ushort)list.Count }));
                     list.Add(data);
+                    registered.Add(id);
                     Added[data] = id;
                     if (prefab != null) Prefabs[data] = prefab;
-                    Texts[data] = entry.Texts;
+                    if (entry.Texts.Any(t => t.Key == "name" && !string.IsNullOrEmpty(t.Text))) Texts[data] = entry.Texts;
                     Ids.Add(id);
                     Templates[id] = entry.Base;
                     SortNames[id] = entry.Genus.Trim() + " " + entry.Epithet.Trim();
-                    FrameworkMod.Log.Msg($"Added species {entry.Name} ({id}), template {entry.Base}." + (prefab == null ? "" : " Using Unity prefab " + entry.Prefab!.Asset + "."));
+                    FrameworkMod.Log.Msg($"Added species {entry.Name} ({id}), template {entry.Base} in {timer.ElapsedMilliseconds} ms." + (prefab == null ? "" : " Using Unity prefab " + entry.Prefab!.Asset + "."));
                 }
                 catch (Exception ex)
                 {
                     if (data != null && !Added.ContainsKey(data))
                     {
+                        DestroySprite(icon);
+                        DestroySprite(swatch);
                         SpeciesPaleopedia.Discard(data);
                         UnityEngine.Object.Destroy(data);
                     }
@@ -215,13 +231,16 @@ namespace Tyrant.Framework
             }
             catch (Exception ex)
             {
-                if (picture != null)
-                {
-                    UnityEngine.Object.Destroy(picture.texture);
-                    UnityEngine.Object.Destroy(picture);
-                }
+                DestroySprite(picture);
                 FrameworkMod.Log.Warning($"{id}: its Paleopedia picture is not used ({ex.GetBaseException().Message}); its page shows the template's.");
             }
+        }
+
+        private static void DestroySprite(Sprite? sprite)
+        {
+            if (sprite == null) return;
+            UnityEngine.Object.Destroy(sprite.texture);
+            UnityEngine.Object.Destroy(sprite);
         }
 
         /// <summary>A sprite from a PNG inside the mod folder (Nursery picture, Paleopedia picture or swatch).</summary>
@@ -231,15 +250,23 @@ namespace Tyrant.Framework
             if (!ModPaths.IsInside(path, modDirectory)) throw new InvalidOperationException("PNG path escapes the mod folder: " + file);
             var bytes = File.ReadAllBytes(path); // before the texture exists: a missing PNG leaves nothing behind
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!texture.LoadImage(bytes, false)) { UnityEngine.Object.Destroy(texture); throw new InvalidOperationException("Cannot decode PNG: " + file); }
-            texture.name = name;
-            // Nothing reads its pixels again, so the copy in main memory goes; a big picture (a Paleopedia page's) is also
-            // compressed, to a quarter: uncompressed, one of 2560 x 1440 took 28 MB for as long as the game ran.
-            if ((long)texture.width * texture.height > 1024 * 1024 && texture.width % 4 == 0 && texture.height % 4 == 0) texture.Compress(true);
-            texture.Apply(false, true);
-            var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
-            sprite.name = name;
-            return sprite;
+            try
+            {
+                if (!texture.LoadImage(bytes, false)) throw new InvalidOperationException("Cannot decode PNG: " + file);
+                texture.name = name;
+                // Nothing reads its pixels again, so the copy in main memory goes; a big picture (a Paleopedia page's) is also
+                // compressed, to a quarter: uncompressed, one of 2560 x 1440 took 28 MB for as long as the game ran.
+                if ((long)texture.width * texture.height > 1024 * 1024 && texture.width % 4 == 0 && texture.height % 4 == 0) texture.Compress(true);
+                texture.Apply(false, true);
+                var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+                sprite.name = name;
+                return sprite;
+            }
+            catch
+            {
+                UnityEngine.Object.Destroy(texture);
+                throw;
+            }
         }
 
         /// <summary>
@@ -395,7 +422,7 @@ namespace Tyrant.Framework
         /// <summary>Starts material diagnostics for an authored-prefab instance once it is awake.</summary>
         public static void Activated(GameObject instance, object data, string id)
         {
-            if (!Prefabs.ContainsKey(data)) return;
+            if (!SpeciesMaterialDiagnostics.Enabled || !Prefabs.ContainsKey(data)) return;
             SpeciesMaterialDiagnostics.Track(instance, instance.GetComponent(_animal!), id);
         }
 
@@ -439,9 +466,10 @@ namespace Tyrant.Framework
             try
             {
                 if (!(AccessTools.Field(__instance.GetType(), "allAnimalDataAssets")?.GetValue(__instance) is IList list)) return;
-                var sorted = list.Cast<object>().ToList();
-                sorted.Sort((a, b) => NurseryOrder.Compare(Field(a, "speciesID") as string ?? "", Field(b, "speciesID") as string ?? "", SortNames));
-                for (var i = 0; i < sorted.Count; i++) list[i] = sorted[i];
+                var sorted = list.Cast<object>().Select(animal =>
+                    (Animal: animal, Key: NurseryOrder.Key(Field(animal, "speciesID") as string ?? "", SortNames))).ToList();
+                sorted.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+                for (var i = 0; i < sorted.Count; i++) list[i] = sorted[i].Animal;
             }
             catch (Exception ex)
             {

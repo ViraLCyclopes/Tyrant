@@ -10,13 +10,11 @@ namespace Tyrant.Framework.Core
     /// </summary>
     public sealed class TextureSharing
     {
-        private readonly Dictionary<string, string> _keyOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, List<string>> _usesOf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        // A hit needs only the existing path and a value tuple, without formatting a key for every animal.
+        private readonly Dictionary<(SlotKind, bool), Dictionary<string, string>> _keys = new();
+        private readonly Dictionary<string, List<(Dictionary<string, string> Keys, string Path)>> _usesOf = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>
-        /// What an image is: its PNG's fingerprint and, for a cooked copy, how it was cooked. The fingerprint covers the first and
-        /// last 64 KB only, but a PNG's data ends with a checksum of all its pixels, so another image has another fingerprint.
-        /// </summary>
+        /// <summary>The pack's sampled PNG fingerprint and the upload format. A fingerprint is not a full file comparison.</summary>
         /// <param name="cooked">The pack's copy that will be loaded; null when the PNG itself is.</param>
         public static string Content(TextureFingerprint png, TexturePackEntry? cooked) =>
             cooked == null ? png + "|png" : $"{png}|{cooked.Format}|{cooked.Width}x{cooked.Height}|{cooked.MipCount}";
@@ -28,16 +26,27 @@ namespace Tyrant.Framework.Core
         /// <param name="content">What the image is (<see cref="Content"/>), asked once per file until <see cref="Forget"/>; null when it cannot be read: the file then keeps a key of its own.</param>
         public string KeyOf(Replacement replacement, SlotKind kind, bool srgb, Func<Replacement, SlotKind, string?> content)
         {
-            var read = "|" + kind + (srgb ? "|srgb" : "");
-            var use = replacement.FilePath + read;
-            if (FurMaskContent.IsSkinFurSlot(replacement.Texture)) return use + "|" + replacement.Texture.Substring(0, replacement.Texture.LastIndexOf(':'));
-            if (_keyOf.TryGetValue(use, out var key)) return key;
-            var image = content(replacement, kind);
-            key = image == null ? use : image + read;
-            _keyOf[use] = key;
-            if (!_usesOf.TryGetValue(key, out var uses)) _usesOf[key] = uses = new List<string>();
-            uses.Add(use);
+            var path = replacement.FilePath;
+            if (FurMaskContent.IsSkinFurSlot(replacement.Texture))
+                return path + Suffix(kind, srgb) + "|" + replacement.Texture.Substring(0, replacement.Texture.LastIndexOf(':'));
+            if (!_keys.TryGetValue((kind, srgb), out var keys))
+                _keys[(kind, srgb)] = keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (keys.TryGetValue(path, out var key)) return key;
+            key = (content(replacement, kind) ?? path) + Suffix(kind, srgb);
+            keys[path] = key;
+            if (!_usesOf.TryGetValue(key, out var uses)) _usesOf[key] = uses = new();
+            uses.Add((keys, path));
             return key;
+        }
+
+        private static string Suffix(SlotKind kind, bool srgb) => "|" + kind + (srgb ? "|srgb" : "");
+
+        /// <summary>Remember a failed upload only for this file. A duplicate in another mod may still load.</summary>
+        public string Failed(string key, Replacement replacement, SlotKind kind, bool srgb)
+        {
+            if (FurMaskContent.IsSkinFurSlot(replacement.Texture)) return key;
+            Forget(key);
+            return _keys[(kind, srgb)][replacement.FilePath] = replacement.FilePath + Suffix(kind, srgb);
         }
 
         /// <summary>The texture was freed: its files are looked at again before the next load (they may have changed on disk).</summary>
@@ -45,7 +54,7 @@ namespace Tyrant.Framework.Core
         {
             if (!_usesOf.TryGetValue(key, out var uses)) return;
             _usesOf.Remove(key);
-            foreach (var use in uses) _keyOf.Remove(use);
+            foreach (var use in uses) use.Keys.Remove(use.Path);
         }
     }
 }
