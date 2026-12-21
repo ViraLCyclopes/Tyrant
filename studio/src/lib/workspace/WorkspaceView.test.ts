@@ -35,6 +35,40 @@ describe('WorkspaceView', () => {
     await waitFor(() => expect(rpc.callsTo('game.packageFramework')[0]?.params).toEqual({ out: 'D:\\out\\Tyrant-Framework-0.3.0.zip' }));
   });
 
+  it('switches the performance report and shows the log it is in', async () => {
+    const { rpc, platform, session } = setup();
+    session.workspace = workspaceStatus({ dumper: 'installed', framework: 'current' });
+    rpc.on('game.performanceReport', (p) => workspaceStatus({ dumper: 'installed', framework: 'current', performanceReport: p.on }));
+    renderWith(WorkspaceView, session);
+    expect(screen.queryByRole('button', { name: 'Show log file' })).toBeNull();
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: /performance report/i }));
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /performance report/i })).toBeChecked());
+    expect(rpc.callsTo('game.performanceReport')[0]?.params).toEqual({ on: true });
+    await fireEvent.click(screen.getByRole('button', { name: 'Show log file' }));
+    await waitFor(() => expect(platform.revealed).toEqual(['G:\\PK\\MelonLoader\\Latest.log']));
+  });
+
+  it('leaves the performance report unticked when it could not be switched on', async () => {
+    const { rpc, session } = setup();
+    session.workspace = workspaceStatus({ dumper: 'installed', framework: 'current' });
+    rpc.on('game.performanceReport', () => { throw new Error('the folder is read-only'); });
+    renderWith(WorkspaceView, session);
+
+    await fireEvent.click(screen.getByRole('checkbox', { name: /performance report/i }));
+
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /performance report/i })).not.toBeChecked());
+  });
+
+  it('has no performance report without Tyrant in the game', () => {
+    const { session } = setup();
+    session.workspace = workspaceStatus({ dumper: 'notInstalled', framework: 'missing' });
+    renderWith(WorkspaceView, session);
+
+    expect(screen.queryByRole('checkbox', { name: /performance report/i })).toBeNull();
+  });
+
   it('names the framework version in the game and in this Tyrant', () => {
     const { session } = setup();
     session.workspace = workspaceStatus({ dumper: 'installed', framework: 'outdated', frameworkInGame: '0.3.0', frameworkBundled: '0.4.0' });

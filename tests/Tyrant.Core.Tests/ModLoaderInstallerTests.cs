@@ -372,6 +372,42 @@ public class ModLoaderInstallerTests
     }
 
     [Fact]
+    public void The_performance_report_is_switched_in_the_game_and_leaves_with_tyrant()
+    {
+        using var game = new FakeGame();
+        var (zip, sha) = FakeMelonLoaderZip();
+        var install = new GameInstall(game.Root, null);
+        var installer = new ModLoaderInstaller(sha, _ => false);
+        installer.Install(install, zip, FakeGameModsDir());
+        Assert.False(ModLoaderInstaller.PerformanceReportOn(install));
+
+        ModLoaderInstaller.SetPerformanceReport(install, true);
+        Assert.True(ModLoaderInstaller.PerformanceReportOn(install));
+        Assert.True(Tyrant.Framework.Core.PerformanceSwitch.IsOn(Path.Combine(game.Root, "UserData", "Tyrant"))); // where the framework looks
+        installer.Install(install, null, FakeGameModsDir()); // an update keeps it
+        Assert.True(ModLoaderInstaller.PerformanceReportOn(install));
+
+        ModLoaderInstaller.SetPerformanceReport(install, false);
+        Assert.False(ModLoaderInstaller.PerformanceReportOn(install));
+
+        ModLoaderInstaller.SetPerformanceReport(install, true);
+        installer.Uninstall(install);
+        Assert.False(ModLoaderInstaller.PerformanceReportOn(install));
+    }
+
+    [Fact]
+    public void The_performance_report_needs_tyrant_in_the_game()
+    {
+        using var game = new FakeGame();
+        var install = new GameInstall(game.Root, null);
+
+        var error = Assert.Throws<TyrantException>(() => ModLoaderInstaller.SetPerformanceReport(install, true));
+
+        Assert.Equal(TyrantErrorCode.FrameworkMissing, error.Code);
+        Assert.False(Directory.Exists(Path.Combine(game.Root, "UserData", "Tyrant")));
+    }
+
+    [Fact]
     public void Install_copies_the_framework_next_to_the_dumper()
     {
         using var game = new FakeGame();

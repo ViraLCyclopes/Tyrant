@@ -24,6 +24,7 @@ export function workspaceStatus(overrides: Partial<WorkspaceStatus> = {}): Works
     frameworkInGame: null,
     frameworkBundled: '0.3.0',
     loaderInGame: null,
+    performanceReport: false,
     ...overrides,
   };
 }

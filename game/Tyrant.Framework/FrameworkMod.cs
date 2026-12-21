@@ -54,6 +54,20 @@ namespace Tyrant.Framework
         public override void OnUpdate()
         {
             if (_dumping) return;
+            PerformanceModule.Tick(); // first: the frame that just ended
+            PerformanceModule.Enter(CostPart.Update);
+            try
+            {
+                TickModules();
+            }
+            finally
+            {
+                PerformanceModule.Leave();
+            }
+        }
+
+        private static void TickModules()
+        {
             SpeciesModule.Tick();
             SkinsModule.Tick(); // adds skins once the animal database exists, before a park loads
             LightingModule.Tick(); // then lighting profiles, once species and skins exist
@@ -101,6 +115,7 @@ namespace Tyrant.Framework
                 Log.Msg($"{mod.Manifest.Id} {mod.Manifest.Version}: {mod.Manifest.Species.Count} species, {mod.Manifest.Replace.Count} texture replacement(s), {mod.Manifest.Skins.Count} skin(s), {mod.Manifest.Models.Count} model(s), {mod.Manifest.Sounds.Count} sound(s){(mod.Manifest.Assembly == null ? "" : ", code")}");
                 if (mod.Manifest.Assembly != null) CodeModLoader.Load(mod, CodeMods); // logs and skips a broken code mod
             }
+            PerformanceModule.Start(); // off unless the player switched it on
             SpeciesModule.Start(plan.Mods, HarmonyInstance);
             PrefabModule.Start(plan.Mods);
             SpawnHook.Start(HarmonyInstance);

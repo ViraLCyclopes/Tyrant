@@ -668,3 +668,9 @@ Needs the game. Steps marked **(game)** start the game.
 217. **(game, ask first)** An animal with a rig edit keeps its edited pose through a mutation change, a skin change and back, and growing up.
 218. MelonLoader started from `winhttp.dll` or a renamed DLL, with another tool's `version.dll` beside it: Workspace installs and
      updates Tyrant as usual and leaves that `version.dll` alone.
+219. Workspace → Tyrant in the game: tick **Write a performance report to the game's log**; **Show log file** appears and opens
+     Explorer at `Latest.log`. Untick it: the button goes. Without Tyrant in the game the switch is not shown.
+220. **(game, ask first)** With it ticked, start the game: `Latest.log` says "Performance report is on". Load a park and play for
+     two minutes: a five-line report comes each minute, with believable FPS, graphics memory and animal counts, and no "unknown".
+     None comes in the main menu, while loading or while another window is in front.
+221. **(game, ask first)** With it unticked and the game restarted, `Latest.log` has no performance lines.

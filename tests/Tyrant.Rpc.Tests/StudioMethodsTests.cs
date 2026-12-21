@@ -190,6 +190,22 @@ public class StudioMethodsTests
     }
 
     [Fact]
+    public async Task The_performance_report_is_switched_on_and_shown_in_the_status()
+    {
+        using var game = new FakeGame();
+        var (harness, _) = await Opened(game, TestStudio.Options(null, TestStudio.FakeMelonLoaderZip()));
+        await harness.RunJob("dump.install");
+        Assert.False((await harness.Call("workspace.status")).GetProperty("performanceReport").GetBoolean());
+
+        var on = await harness.Call("game.performanceReport", new { on = true });
+        Assert.True(on.GetProperty("performanceReport").GetBoolean());
+        Assert.True((await harness.Call("workspace.status")).GetProperty("performanceReport").GetBoolean());
+
+        var off = await harness.Call("game.performanceReport", new { on = false });
+        Assert.False(off.GetProperty("performanceReport").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_second_job_or_an_uninstall_while_a_job_runs_is_refused()
     {
         using var game = new FakeGame();

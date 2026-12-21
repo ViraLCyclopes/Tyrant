@@ -252,6 +252,7 @@ namespace Tyrant.Framework
         private static void BeforeFurRequirement(object __0, ref bool __1)
         {
             if (__1 || !_active || __0 == null) return;
+            PerformanceModule.Enter(CostPart.Looks);
             try
             {
                 var members = MembersOf(__0.GetType());
@@ -263,6 +264,7 @@ namespace Tyrant.Framework
             {
                 Failed(ex);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         /// <summary>
@@ -429,6 +431,7 @@ namespace Tyrant.Framework
         private static int AddKeywords(int keywords, object animal)
         {
             if (!_active || animal == null) return keywords;
+            PerformanceModule.Enter(CostPart.Looks);
             try
             {
                 var members = MembersOf(animal.GetType());
@@ -441,6 +444,7 @@ namespace Tyrant.Framework
             {
                 Failed(ex);
             }
+            finally { PerformanceModule.Leave(); }
             return keywords;
         }
 
@@ -561,16 +565,16 @@ namespace Tyrant.Framework
         {
             var animal = __0;
             if (!_active || animal == null) return;
+            PerformanceModule.Enter(CostPart.Looks);
             try
             {
-                if (!IsVisuallyPresent(MembersOf(animal.GetType()), animal)) return;
+                if (IsVisuallyPresent(MembersOf(animal.GetType()), animal)) Apply(animal, fromHook: true);
             }
             catch (Exception ex)
             {
                 Failed(ex);
-                return;
             }
-            Apply(animal, fromHook: true);
+            finally { PerformanceModule.Leave(); }
         }
 
         /// <summary>
@@ -629,6 +633,7 @@ namespace Tyrant.Framework
         private static void AfterGrowth(object __instance, object __0)
         {
             if (!_active || __instance == null) return;
+            PerformanceModule.Enter(CostPart.Looks);
             try
             {
                 if (!UpdatesMaterial(__0)) return;
@@ -643,6 +648,7 @@ namespace Tyrant.Framework
                     ApplyTo(animal, fromHook: true, growth: true);
             }
             catch (Exception ex) { Failed(ex); }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void WriteStrength(IridescenceSettings i, Members members, object animal, Written record, bool fromHook)
@@ -1646,6 +1652,25 @@ namespace Tyrant.Framework
                     if (value != null) animals.Add(value);
             });
             return animals;
+        }
+
+        /// <summary>
+        /// How many animals the park and the vivarium have, and what is known of each that is realised; null outside a park or
+        /// when the maps cannot be read. For the performance report.
+        /// </summary>
+        public static int? LoadedAnimalContexts(out List<AnimalContext> contexts)
+        {
+            var (total, found) = (0, new List<AnimalContext>());
+            contexts = found;
+            return ReadMaps(map =>
+            {
+                foreach (var animal in map.Values)
+                {
+                    if (animal == null) continue;
+                    total++;
+                    if (Describe(animal) is { } context) found.Add(context);
+                }
+            }) ? total : (int?)null;
         }
 
         /// <summary>

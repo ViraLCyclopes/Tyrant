@@ -214,6 +214,7 @@ namespace Tyrant.Framework
 
         public static void AfterAnimation()
         {
+            PerformanceModule.Enter(CostPart.Rigs);
             try
             {
                 ForEachAnimal(ComposeAnimated);
@@ -222,6 +223,7 @@ namespace Tyrant.Framework
             {
                 Fail("Rig edits failed this frame: ", ex);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void ComposeAnimated(Animal animal)
@@ -261,6 +263,7 @@ namespace Tyrant.Framework
 
         public static void AfterGrowth()
         {
+            PerformanceModule.Enter(CostPart.Rigs);
             try
             {
                 ForEachAnimal(ComposeGrowth);
@@ -269,6 +272,7 @@ namespace Tyrant.Framework
             {
                 Fail("Rig edits on growth bones failed this frame: ", ex);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void ComposeGrowth(Animal animal)
@@ -364,6 +368,7 @@ namespace Tyrant.Framework
 
         public static void AfterWriteBack()
         {
+            PerformanceModule.Enter(CostPart.Rigs);
             try
             {
                 ForEachAnimal(animal =>
@@ -388,6 +393,7 @@ namespace Tyrant.Framework
             {
                 Fail("Rig edits failed this frame: ", ex);
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         private static void ForEachAnimal(Action<Animal> each)

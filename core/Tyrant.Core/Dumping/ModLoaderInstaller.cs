@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Tyrant.Core.Errors;
 using Tyrant.Core.Install;
+using Tyrant.Framework.Core;
 
 namespace Tyrant.Core.Dumping;
 
@@ -83,6 +84,30 @@ public sealed class ModLoaderInstaller(string expectedSha256 = ModLoaderInstalle
 
     public static bool HasFramework(GameInstall install) =>
         File.Exists(Path.Combine(install.RootDir, "Mods", FrameworkFile)) && File.Exists(Path.Combine(RecordDir(install), RecordFile));
+
+    /// <summary>The framework writes a performance report to the game's log (read when the game starts).</summary>
+    public static bool PerformanceReportOn(GameInstall install) => PerformanceSwitch.IsOn(RecordDir(install));
+
+    public static void SetPerformanceReport(GameInstall install, bool on)
+    {
+        if (!HasFramework(install))
+            throw new TyrantException(TyrantErrorCode.FrameworkMissing,
+                "Tyrant's framework is not in the game yet; install Tyrant into the game first (Workspace tab).", FixAction.InstallDumper);
+        try
+        {
+            PerformanceSwitch.Set(RecordDir(install), on);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new TyrantException(TyrantErrorCode.DumperInstallFailed,
+                $"The performance report could not be switched {(on ? "on" : "off")}: {ex.Message}", FixAction.None, ex);
+        }
+    }
+
+    /// <summary>What to tell the user after switching it.</summary>
+    public static string PerformanceReportSummary(GameInstall install, bool on) => on
+        ? $"The performance report is on from the next start of the game: play in a park for a few minutes, then send {LogPath(install)}."
+        : "The performance report is off from the next start of the game.";
 
     /// <summary>The framework's files in componentDir and where each goes in the game: the mod in Mods/, its libraries in UserLibs/.</summary>
     public static IReadOnlyList<(string Source, string Relative)> FrameworkLayout(string componentDir) =>

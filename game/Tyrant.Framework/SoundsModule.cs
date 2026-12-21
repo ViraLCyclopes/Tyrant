@@ -91,6 +91,7 @@ namespace Tyrant.Framework
         private static void Created(object? boxed)
         {
             if (Replacer == null || boxed == null) return;
+            PerformanceModule.Enter(CostPart.Sounds);
             try
             {
                 InstanceHandle ??= AccessTools.Field(boxed.GetType(), "handle");
@@ -118,6 +119,7 @@ namespace Tyrant.Framework
             {
                 Once("hook", "Sound replacements: " + ex.Message); // never break the game's audio
             }
+            finally { PerformanceModule.Leave(); }
         }
 
         /// <summary>
