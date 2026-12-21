@@ -187,7 +187,7 @@ public static class ModelBuilder
             min[0] = Math.Min(min[0], p.X); min[1] = Math.Min(min[1], p.Y); min[2] = Math.Min(min[2], p.Z);
             max[0] = Math.Max(max[0], p.X); max[1] = Math.Max(max[1], p.Y); max[2] = Math.Max(max[2], p.Z);
         }
-        return new TMesh
+        var result = new TMesh
         {
             Name = mesh.Name, SourceStamp = stamp, VertexCount = n,
             Positions = mesh.Positions.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray(),
@@ -217,6 +217,8 @@ public static class ModelBuilder
             BoundsMax = n == 0 ? new float[3] : max,
             BindPoses = bindPoses is null ? [] : UnityBinds(bindPoses),
         };
+        TriangleOrder.Improve(result);
+        return result;
     }
 
     /// <summary>

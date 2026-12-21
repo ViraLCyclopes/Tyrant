@@ -142,6 +142,7 @@ namespace Tyrant.Framework
                 var binds = original.bindposes;
                 if (t.BoneCount != binds.Length)
                     throw new TMeshException($"made for {t.BoneCount} bones, but the game's mesh has {binds.Length} (game updated? rebuild the model in Tyrant)");
+                TriangleOrder.Improve(t); // models built before Tyrant ordered them: up to three times the vertex work
                 mesh = new Mesh();
                 Build(mesh, t, original, binds);
             }
