@@ -748,7 +748,7 @@ namespace Tyrant.Framework
             ReadMaps(map =>
             {
                 foreach (DictionaryEntry entry in map)
-                    if (entry.Value != null && FieldOf(entry.Key, "uniqueID")?.GetValue(entry.Key) is ulong id && wanted.Contains(id)) animals.Add(entry.Value);
+                    if (entry.Value != null && AnimalIds.Of(entry.Key) is ulong id && wanted.Contains(id)) animals.Add(entry.Value);
             });
             foreach (var animal in animals) Reapply(animal, keywords); // after the read lock is released
         }
@@ -1680,11 +1680,8 @@ namespace Tyrant.Framework
         public static List<ulong>? LoadedIds()
         {
             var ids = new List<ulong>();
-            return ReadMaps(map =>
-            {
-                foreach (var key in map.Keys)
-                    if (key != null && FieldOf(key, "uniqueID")?.GetValue(key) is ulong id) ids.Add(id);
-            }) ? ids : null;
+            var read = true;
+            return ReadMaps(map => read &= AnimalIds.AddKeys(map, ids)) && read ? ids : null;
         }
 
         /// <summary>Calls <paramref name="read"/> with the park's and the vivarium's maps; false when they could not be read.</summary>
@@ -1897,7 +1894,7 @@ namespace Tyrant.Framework
         {
             if (!(members.HasValidPersistentId?.GetValue(animal, null) is bool valid) || !valid) return null;
             var id = members.PersistentId?.GetValue(animal, null);
-            return id != null && FieldOf(id, "uniqueID")?.GetValue(id) is ulong unique ? unique : (ulong?)null;
+            return AnimalIds.Of(id);
         }
 
         // Growth runs even for unmodified animals. Only visit the other LODs if a block needs writing.

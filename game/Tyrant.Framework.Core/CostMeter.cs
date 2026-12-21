@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 
 namespace Tyrant.Framework.Core
 {
@@ -23,7 +24,7 @@ namespace Tyrant.Framework.Core
 
     /// <summary>
     /// Times Tyrant's own code per frame. A part entered inside another is counted for the inner one only, so the parts add up.
-    /// Off (the default) it does nothing at all. For the game's main thread only.
+    /// Off (the default) it does nothing at all. Only the thread that made it is timed (the game's main one).
     /// </summary>
     public sealed class CostMeter
     {
@@ -34,6 +35,7 @@ namespace Tyrant.Framework.Core
         private readonly long[] _ticks = new long[Parts];
         private readonly double[] _frame = new double[Parts];
         private CostPart[] _open = new CostPart[8];
+        private readonly Thread _thread = Thread.CurrentThread;
         private int _depth;
         private long _since;
 
@@ -48,7 +50,7 @@ namespace Tyrant.Framework.Core
         /// <summary>Always followed by <see cref="Leave"/>, in a finally block.</summary>
         public void Enter(CostPart part)
         {
-            if (!On) return;
+            if (!On || Thread.CurrentThread != _thread) return;
             var now = _clock();
             if (_depth > 0) _ticks[(int)_open[_depth - 1]] += now - _since;
             if (_depth == _open.Length) Array.Resize(ref _open, _depth * 2);
@@ -58,7 +60,7 @@ namespace Tyrant.Framework.Core
 
         public void Leave()
         {
-            if (!On || _depth == 0) return;
+            if (!On || _depth == 0 || Thread.CurrentThread != _thread) return;
             var now = _clock();
             _ticks[(int)_open[--_depth]] += now - _since;
             _since = now;

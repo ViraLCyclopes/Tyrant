@@ -60,7 +60,8 @@ namespace Tyrant.Framework.Core
             return Set(target, name, fresh) ? fresh : null;
         }
 
-        private static object? Read(MemberInfo? member, object? target) => member switch
+        /// <summary>The value of a member <see cref="Find(Type, string)"/> gave.</summary>
+        public static object? Read(MemberInfo? member, object? target) => member switch
         {
             FieldInfo field => field.GetValue(target),
             PropertyInfo property when property.CanRead => property.GetValue(target, null),
