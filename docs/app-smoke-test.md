@@ -647,3 +647,24 @@ Needs the game. Steps marked **(game)** start the game.
 209. **(game, ask first)** In a park with many modded animals, `Latest.log` has at most a few "Mod textures in use: … MB" lines.
 210. **(ask first)** Unzip MelonLoader 0.7.5 into the game folder over 0.7.3: Workspace says Tyrant's files are there twice and
      offers **Update Tyrant in game**; after it `version.dll` is gone, `winhttp.dll` stays, and the game loads the mods.
+
+## Comparing species and skins
+
+211. Use a copy of a park with only vanilla animals. Restart the game for each run. Keep the camera, graphics settings,
+     simulation speed and animal count fixed. Compare Tyrant alone, skins on vanilla animals, and the same skins on
+     new species with vanilla models. Repeat with custom models and rigs as a separate run.
+212. Record time to the main menu and time to load the park separately. In MelonLoader's `Latest.log`, count
+     `Added species` lines, check their registration times and record any `species skipped` messages. A skipped
+     species does not count toward the test. Keep a copy of the log before restarting.
+213. Before opening the Nursery, let the park settle for 60 seconds. Record frame times and graphics memory for
+     60 seconds each with simulation paused and running. Then compare equal groups of spawned animals at the
+     same distance, first in view and then off camera. Repeat the same sequence on the previous build.
+214. For authored Unity prefabs, the normal run should have no `Species render state` lines. For a separate diagnostic
+     run, launch the game with `TYRANT_SPECIES_DIAGNOSTICS=1` to log renderer changes. Leave it unset for timing runs.
+215. **(game, ask first)** Animals with a custom model (InGen Rex, Ultimasaurus) look as before near and far, as baby and adult:
+     no holes, no faces turned inside out, no change when a lower detail level takes over.
+216. **(game, ask first)** With a texture mod for a fence or building, place that object in a large park: it shows the mod's texture
+     within 10 seconds (it was 2; the search for new objects runs less often when it takes long).
+217. **(game, ask first)** An animal with a rig edit keeps its edited pose through a mutation change, a skin change and back, and growing up.
+218. MelonLoader started from `winhttp.dll` or a renamed DLL, with another tool's `version.dll` beside it: Workspace installs and
+     updates Tyrant as usual and leaves that `version.dll` alone.
