@@ -42,6 +42,8 @@ namespace Tyrant.Framework
             FrameworkMod.Log.Msg($"Performance report is on: {PerformanceReport.Interval:0} seconds in a park give one report here. Graphics card: {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}.");
         }
 
+        public static bool IsOn => Meter.On;
+
         /// <summary>Always followed by <see cref="Leave"/> in a finally block.</summary>
         public static void Enter(CostPart part) => Meter.Enter(part);
 
@@ -57,7 +59,7 @@ namespace Tyrant.Framework
                 var seconds = Time.unscaledDeltaTime;
                 if (!LookEditorModule.ParkIsLoaded)
                 {
-                    Report.Restart(); // menus and loading screens say nothing about a park
+                    Restart(); // menus and loading screens say nothing about a park
                     _wait = SettleSeconds;
                     return;
                 }
@@ -68,15 +70,21 @@ namespace Tyrant.Framework
                     Report.AddFrame(seconds, own, new FrameTimes(Ms(_main), Ms(_render), Ms(_card)));
                     if (!Report.Due) return;
                     foreach (var line in Report.Lines(Read())) FrameworkMod.Log.Msg(line);
-                    Report.Restart();
+                    Restart();
                     _wait = double.Epsilon; // the frame that wrote this is left out
                 }
             }
             catch (Exception ex)
             {
-                Report.Restart();
+                Restart();
                 Failed(ex);
             }
+        }
+
+        private static void Restart()
+        {
+            Report.Restart();
+            RigModule.RestartCosts();
         }
 
         private static double Ms(ProfilerRecorder recorder) => recorder.Valid ? recorder.LastValue / 1e6 : 0;
@@ -96,6 +104,7 @@ namespace Tyrant.Framework
                 ModTextures = TextureCache.LoadedCount,
                 DrawCalls = Count(_drawCalls),
                 Triangles = Count(_triangles),
+                Rigs = RigModule.Costs(),
             };
             if (MaterialsModule.LoadedAnimalContexts(out var animals) is { } total)
             {

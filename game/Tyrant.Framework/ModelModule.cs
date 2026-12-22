@@ -58,7 +58,7 @@ namespace Tyrant.Framework
                 RigModule.Set(animal, null);
                 return;
             }
-            RigModule.Set(animal, set.Rig);
+            RigModule.Set(animal, set);
             if (set.LodPaths.Count == 0)
             {
                 RestoreOriginals(lods); // a rig edit on the game's own mesh

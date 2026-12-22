@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -40,7 +41,8 @@ namespace Tyrant.Framework
         private sealed class Animal
         {
             public Component Owner = null!;
-            public IReadOnlyDictionary<string, RigOffset> Rig = null!;
+            public ModelSet From = null!; // whose edit it is
+            public long Ticks; // spent on it since RestartCosts, while the performance report is on
             public bool Complete = true; // false: a bone of the edit was not found, so it is looked for again
             public readonly object?[] Lookup = new object?[2];
             public readonly List<Bone> Bones = new List<Bone>();
@@ -50,6 +52,8 @@ namespace Tyrant.Framework
         private static readonly Dictionary<int, Animal> Animals = new Dictionary<int, Animal>();
         private static readonly List<int> Gone = new List<int>();
         private static readonly HashSet<string> Missing = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly long[] StepTicks = new long[3];
+        private static int _timedFrames;
         private static bool _patched;
         private static int _failures;
 
@@ -169,9 +173,10 @@ namespace Tyrant.Framework
             (x, y, z) = (value.x, value.y, value.z);
         }
 
-        /// <summary>The animal's rig edit (null: none); called whenever its model is chosen (spawn, skin change).</summary>
-        public static void Set(object animal, IReadOnlyDictionary<string, RigOffset>? rig)
+        /// <summary>The model set whose rig edit the animal wears (null: none); called whenever its model is chosen (spawn, skin change).</summary>
+        public static void Set(object animal, ModelSet? from)
         {
+            var rig = from?.Rig;
             if (Animals.Count == 0 && (rig == null || rig.Count == 0)) return;
             if (!(animal is Component owner) || owner == null) return;
             var id = owner.GetInstanceID();
@@ -179,18 +184,18 @@ namespace Tyrant.Framework
             {
                 // The same visual setup can run repeatedly. Preserve the last pose so a move is not
                 // applied twice to a bone the animator did not reset. Rebind if the skeleton was replaced.
-                if (ReferenceEquals(previous.Owner, owner) && ReferenceEquals(previous.Rig, rig)
+                if (ReferenceEquals(previous.Owner, owner) && ReferenceEquals(previous.From.Rig, rig)
                     && previous.Complete && StillBound(previous)) return;
                 Animals.Remove(id);
             }
-            if (rig == null || rig.Count == 0) return;
+            if (from == null || rig == null || rig.Count == 0) return;
             var byName = new Dictionary<string, Transform>(StringComparer.Ordinal);
             foreach (var t in owner.GetComponentsInChildren<Transform>(true))
             {
                 var name = t.name;
                 if (!byName.ContainsKey(name)) byName[name] = t;
             }
-            var entry = new Animal { Owner = owner, Rig = rig };
+            var entry = new Animal { Owner = owner, From = from };
             foreach (var pair in rig)
             {
                 var translation = RigBoneState.IsTranslation(pair.Value);
@@ -221,7 +226,8 @@ namespace Tyrant.Framework
             PerformanceModule.Enter(CostPart.Rigs);
             try
             {
-                ForEachAnimal(ComposeAnimated);
+                _timedFrames++;
+                ForEachAnimal(0, ComposeAnimated);
             }
             catch (Exception ex)
             {
@@ -270,7 +276,7 @@ namespace Tyrant.Framework
             PerformanceModule.Enter(CostPart.Rigs);
             try
             {
-                ForEachAnimal(ComposeGrowth);
+                ForEachAnimal(1, ComposeGrowth);
             }
             catch (Exception ex)
             {
@@ -380,7 +386,7 @@ namespace Tyrant.Framework
             PerformanceModule.Enter(CostPart.Rigs);
             try
             {
-                ForEachAnimal(animal =>
+                ForEachAnimal(2, animal =>
                 {
                     foreach (var bone in animal.Bones)
                     {
@@ -405,16 +411,52 @@ namespace Tyrant.Framework
             finally { PerformanceModule.Leave(); }
         }
 
-        private static void ForEachAnimal(Action<Animal> each)
+        private static void ForEachAnimal(int step, Action<Animal> each)
         {
             if (Animals.Count == 0) return;
             Gone.Clear();
+            var timed = PerformanceModule.IsOn;
+            var last = timed ? Stopwatch.GetTimestamp() : 0;
             foreach (var pair in Animals)
             {
                 if (pair.Value.Owner == null) Gone.Add(pair.Key);
                 else each(pair.Value);
+                if (!timed) continue;
+                var now = Stopwatch.GetTimestamp();
+                pair.Value.Ticks += now - last;
+                StepTicks[step] += now - last;
+                last = now;
             }
             foreach (var id in Gone) Animals.Remove(id);
+        }
+
+        // ---- for the performance report ----
+
+        /// <summary>Whose rig edits took how long per frame since <see cref="RestartCosts"/>; null when no animal has one.</summary>
+        public static RigCosts? Costs()
+        {
+            if (Animals.Count == 0 || _timedFrames == 0) return null;
+            var ms = 1000.0 / Stopwatch.Frequency / _timedFrames;
+            var costs = new RigCosts { AnimationMs = StepTicks[0] * ms, GrowthMs = StepTicks[1] * ms, FinalMs = StepTicks[2] * ms };
+            foreach (var animal in Animals.Values)
+            {
+                if (animal.Owner == null) continue;
+                var (moved, unlisted) = (0, 0);
+                foreach (var bone in animal.Bones)
+                {
+                    if (bone.Translation) moved++;
+                    if (bone.Missing.StillMissing(_treeExists)) unlisted++;
+                }
+                costs.Add(animal.From.ModId, animal.From.Target, animal.Bones.Count, moved, unlisted, animal.Ticks * ms);
+            }
+            return costs;
+        }
+
+        public static void RestartCosts()
+        {
+            _timedFrames = 0;
+            Array.Clear(StepTicks, 0, StepTicks.Length);
+            foreach (var animal in Animals.Values) animal.Ticks = 0;
         }
 
         private static Vector3 Read(object float3) => new Vector3((float)_x!.GetValue(float3), (float)_y!.GetValue(float3), (float)_z!.GetValue(float3));

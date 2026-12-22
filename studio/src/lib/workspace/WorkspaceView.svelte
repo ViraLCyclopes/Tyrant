@@ -165,7 +165,7 @@
     {#if ws.dumper === 'installed' && ws.framework !== 'missing'}
       <h3>Is the game slow with mods?</h3>
       <label><input type="checkbox" checked={ws.performanceReport} onchange={(e) => switchReport(e.currentTarget)} disabled={session.busy} /> Write a performance report to the game's log</label>
-      <p class="hint">Once a minute in a park: the game's speed, how much of it Tyrant's own code takes, how full the graphics memory is and how many animals come from mods. Tick it, restart the game, play for a few minutes, then send the log file.{ws.framework === 'outdated' ? ' Update Tyrant in game first: older versions have no report.' : ''}</p>
+      <p class="hint">Once a minute in a park: the game's speed, how much of it Tyrant's own code takes, how full the graphics memory is, how many animals come from mods and which mods' rig edits take the most time. Tick it, restart the game, play for a few minutes, then send the log file.{ws.framework === 'outdated' ? ' Update Tyrant in game first: older versions have no report.' : ''}</p>
       {#if ws.performanceReport}
         <div class="row"><button onclick={() => tab.safely(() => session.platform.reveal(`${ws.gameRoot}\\MelonLoader\\Latest.log`))}>Show log file</button></div>
       {/if}

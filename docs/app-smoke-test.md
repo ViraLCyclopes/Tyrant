@@ -671,7 +671,7 @@ Needs the game. Steps marked **(game)** start the game.
 219. Workspace → Tyrant in the game: tick **Write a performance report to the game's log**; **Show log file** appears and opens
      Explorer at `Latest.log`. Untick it: the button goes. Without Tyrant in the game the switch is not shown.
 220. **(game, ask first)** With it ticked, start the game: `Latest.log` says "Performance report is on". Load a park and play for
-     two minutes: a five-line report comes each minute, with believable FPS, graphics memory and animal counts, and no "unknown".
+     two minutes: a report of at least five lines comes each minute, with believable FPS, graphics memory and animal counts, and no "unknown".
      None comes in the main menu, while loading or while another window is in front.
 221. **(game, ask first)** With it unticked and the game restarted, `Latest.log` has no performance lines.
 222. **(game, ask first)** Give one animal its own look in the in-game editor, save the park, leave to the main menu and load the park:
@@ -684,3 +684,6 @@ Needs the game. Steps marked **(game)** start the game.
      performance report's rig edits time is much lower. `Latest.log` has no "Rig edits use the slower way" line.
 226. **(game, ask first)** With a species whose rig edit moves its neck: `Latest.log` says "head look re-aimed for its rig edit" for it, never
      "could not be re-aimed", and the animal's head looks at things straight, not off to one side or down.
+227. **(game, ask first)** With the performance report on and animals of several mods with rig edits in the park: each report ends with
+     "Rig edits: … animals with … edited bones" and a line per mod, the costliest first; their times add up to about the "rig edits"
+     time in "Tyrant's own code". In a park without such animals those lines are missing.

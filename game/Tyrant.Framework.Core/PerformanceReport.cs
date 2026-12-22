@@ -37,6 +37,9 @@ namespace Tyrant.Framework.Core
         public int? Animals;
 
         public int ModSpeciesAnimals, ModSpecies, ModSkinAnimals;
+
+        /// <summary>Whose rig edits took the time; null when no animal has one.</summary>
+        public RigCosts? Rigs;
     }
 
     /// <summary>
@@ -107,7 +110,7 @@ namespace Tyrant.Framework.Core
                     + (used > allowed ? " TOO MUCH: the card's memory is full, which makes the game slow." : "")
                 : Say($"the game's use is unknown (card: {n.CardMb} MB), {mods}.");
             var drawn = n.DrawCalls is { } calls && n.Triangles is { } triangles ? Say($"; {calls} draw calls, {triangles / 1e6:0.0} million triangles") : "";
-            return new[]
+            var lines = new List<string>
             {
                 Say($"Performance over {_seconds:0} s: {_frames / _seconds:0} FPS, worst frame {_worstMs:0} ms ({_worstOwnMs:0} ms of it Tyrant's), {_slow} {(_slow == 1 ? "frame" : "frames")} over {SlowFrameMs:0} ms."),
                 Say($"  Tyrant's own code: {_own.Sum() / _frames:0.00} ms of each {_seconds * 1000 / _frames:0.0} ms frame{(parts.Count == 0 ? "" : " (" + string.Join(", ", parts) + ")")}."),
@@ -117,6 +120,8 @@ namespace Tyrant.Framework.Core
                     ? Say($"  Animals: {animals}, of which {n.ModSpeciesAnimals} of mod species ({n.ModSpecies} species) and {n.ModSkinAnimals} with a mod skin.")
                     : "  Animals: unknown.",
             };
+            if (n.Rigs != null) lines.AddRange(n.Rigs.Lines());
+            return lines;
         }
 
         /// <summary>Written the same in every language, so reports can be compared.</summary>

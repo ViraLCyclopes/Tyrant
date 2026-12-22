@@ -150,6 +150,9 @@ Each minute in a park gives one report:
 - **Graphics memory:** what the game uses of what Windows allows it, and how much of that is mod textures. When it says
   TOO MUCH, a lower texture quality in the game's settings helps, as do fewer mods.
 - **Animals:** how many the park has, and how many come from mods.
+- **Rig edits** (only when animals have one): how many bones mods move, turn or scale on the animals, how long each step of
+  that takes, and below it the mods whose rig edits take the most time. A bone that is only moved costs less than one that
+  is also turned or scaled.
 
 Loading screens, menus and times when the game's window is not in front are left out.
 
