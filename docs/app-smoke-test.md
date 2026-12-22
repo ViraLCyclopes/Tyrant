@@ -680,3 +680,7 @@ Needs the game. Steps marked **(game)** start the game.
      `Latest.log` has no `AccessTools.Field: Could not find field` line about `isPlaying` or `uniqueID`.
 224. **(game, ask first)** With the performance report on, a park with many animals whose rig edits move `HeadIK` or other small bones: the
      report's rig edits time is lower than with 0.2.6-beta, and the animals look the same, also right after placing them and when grown.
+225. **(game, ask first)** A mod whose skin moves many bones (e.g. New Concavenator, 43 bones): it looks the same as with 0.2.6-beta, and the
+     performance report's rig edits time is much lower. `Latest.log` has no "Rig edits use the slower way" line.
+226. **(game, ask first)** With a species whose rig edit moves its neck: `Latest.log` says "head look re-aimed for its rig edit" for it, never
+     "could not be re-aimed", and the animal's head looks at things straight, not off to one side or down.
