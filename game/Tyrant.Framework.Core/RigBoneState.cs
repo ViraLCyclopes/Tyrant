@@ -1,3 +1,5 @@
+using System;
+
 namespace Tyrant.Framework.Core
 {
     /// <summary>
@@ -12,9 +14,22 @@ namespace Tyrant.Framework.Core
         private RigVector3 _finalPosition, _finalScale, _basePosition, _baseScale;
         private RigQuaternion _finalRotation, _baseRotation;
 
-        // Test exactly, once when binding the bone. Tiny authored rotations and scales must still be applied.
-        public static bool IsTranslation(RigOffset offset) =>
-            offset.Scale == RigVector3.One && offset.Rotate == RigQuaternion.Identity;
+        // Below these an edit's turn and scale are rounding noise from the model export (up to 0.003 degrees on bones that were
+        // only moved): under 2 mm on a bone 10 m long. Real edits are far above them.
+        private const float NoTurn = 8.7e-5f; // the sine of half of 0.01 degrees
+        private const float NoScale = 1e-4f;
+
+        /// <summary>
+        /// True when the edit only moves the bone, which costs about a third of a full edit every frame. Asked once, when the
+        /// bone is bound.
+        /// </summary>
+        public static bool IsTranslation(RigOffset offset)
+        {
+            var r = offset.Rotate;
+            var s = offset.Scale;
+            return r.X * r.X + r.Y * r.Y + r.Z * r.Z <= NoTurn * NoTurn
+                && Math.Abs(s.X - 1) <= NoScale && Math.Abs(s.Y - 1) <= NoScale && Math.Abs(s.Z - 1) <= NoScale;
+        }
 
         /// <summary>A translation never changes rotation or scale. Keep the final position until the animator replaces it.</summary>
         public bool ComposeTranslation(RigVector3 move, ref RigVector3 position)
