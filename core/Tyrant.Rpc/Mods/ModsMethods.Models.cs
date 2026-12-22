@@ -74,6 +74,22 @@ public sealed partial class ModsMethods
         return DetailOf(ws, mod);
     }
 
+    /// <summary>Imports from before Tyrant removed replaced models itself: the Mod details page offers to clean them up.</summary>
+    [RpcMethod("mods.unusedModels")]
+    public ModUnusedModels UnusedModels(ModIdParams p)
+    {
+        var (ws, _) = session.Current();
+        var unused = ModProject.Open(ws, p.Id).UnusedModels();
+        return new ModUnusedModels(unused.Select(m => m.File).ToList(), unused.Sum(m => m.Bytes));
+    }
+
+    [RpcMethod("mods.removeUnusedModels")]
+    public ModDetail RemoveUnusedModels(ModRemoveUnusedModelsParams p) =>
+        Edit(p.Id, p.Revision, mod =>
+        {
+            foreach (var line in mod.RemoveUnusedModels().Kept) session.Log($"'{p.Id}': {line}");
+        }, "moved the models it no longer uses to the Recycle Bin");
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> PreviewLocks = new();
 
     private static readonly System.Text.Json.JsonSerializerOptions PreviewJson = new() { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };

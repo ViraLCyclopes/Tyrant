@@ -420,4 +420,35 @@ public class ModModelCliTests
             CliServices.AssetReader = new BundleAssetReader();
         }
     }
+
+    [Fact]
+    public void Remove_unused_models_shows_them_and_moves_them_to_the_recycle_bin()
+    {
+        using var game = new FakeGame();
+        var (ws, glb) = Setup(game);
+        try
+        {
+            Assert.Equal(ExitCodes.Ok, Run("mod", "replace-model", "big-carch", "Carcharodontosaurus", glb, "-w", ws).Code);
+            var none = Run("mod", "remove-unused-models", "big-carch", "-w", ws);
+            var manifest = Path.Combine(ws, "mods", "big-carch", "mod.json");
+            File.WriteAllText(manifest, """{"format":1,"id":"big-carch","name":"Big Carch","version":"1.0.0","replace":[]}"""); // as an old Tyrant forgot it
+            var models = Path.Combine(ws, "mods", "big-carch", "models");
+
+            var dry = Run("mod", "remove-unused-models", "big-carch", "--dry-run", "-w", ws);
+            var left = Directory.GetFiles(models).Length;
+            var remove = Run("mod", "remove-unused-models", "big-carch", "-w", ws);
+
+            Assert.Contains("uses all its models", none.Out);
+            Assert.True(dry.Code == ExitCodes.Ok, dry.Err);
+            Assert.Contains("Would move 1 unused model (0.0 MB)", dry.Out);
+            Assert.Equal(3, left);
+            Assert.True(remove.Code == ExitCodes.Ok, remove.Err);
+            Assert.Contains("Moved 1 unused model", remove.Out);
+            Assert.Empty(Directory.GetFiles(models));
+        }
+        finally
+        {
+            CliServices.AssetReader = new BundleAssetReader();
+        }
+    }
 }

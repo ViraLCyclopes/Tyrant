@@ -493,4 +493,25 @@ public class ModModelMethodsTests
         var kept = await h.Call("mods.replaceModel", new { id = "big-carch", file = glb, target = "Carcharodontosaurus", rig = "keepCurrent" });
         Assert.Equal(["Head"], RigBones(kept));
     }
+
+    [Fact]
+    public async Task Unused_models_are_counted_and_removed()
+    {
+        using var game = new FakeGame();
+        var (h, ws, _, glb) = await Setup(game);
+        await h.Call("mods.replaceModel", new { id = "big-carch", file = glb, target = "Carcharodontosaurus" });
+        var dir = Path.Combine(ws, "mods", "big-carch");
+        Assert.Empty((await h.Call("mods.unusedModels", new { id = "big-carch" })).GetProperty("files").EnumerateArray());
+        File.WriteAllText(Path.Combine(dir, "mod.json"), """{"format":1,"id":"big-carch","name":"Big Carch","version":"1.0.0","replace":[]}"""); // as an old Tyrant forgot it
+        var bytes = Directory.GetFiles(Path.Combine(dir, "models")).Sum(f => new FileInfo(f).Length);
+
+        var unused = await h.Call("mods.unusedModels", new { id = "big-carch" });
+        var detail = await h.Call("mods.get", new { id = "big-carch" });
+        await h.Call("mods.removeUnusedModels", new { id = "big-carch", revision = detail.GetProperty("revision").GetString() });
+
+        Assert.StartsWith("models/carcharodontosaurus-", Assert.Single(unused.GetProperty("files").EnumerateArray()).GetString());
+        Assert.Equal(bytes, unused.GetProperty("bytes").GetInt64());
+        Assert.Empty(Directory.GetFiles(Path.Combine(dir, "models")));
+        Assert.Empty((await h.Call("mods.unusedModels", new { id = "big-carch" })).GetProperty("files").EnumerateArray());
+    }
 }

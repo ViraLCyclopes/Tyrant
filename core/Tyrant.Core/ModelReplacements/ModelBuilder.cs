@@ -16,9 +16,10 @@ public sealed record ModelLodStats(string File, int Vertices, bool Index32, int 
 /// RigHash: the rig edit the bind poses were built for ("" for none), to notice a changed rig; tagged
 /// <see cref="ModelBuilder.TopBindsTag"/> when the rig edit moves the top skinned bone or the nodes above it.
 /// Binds: the version of the bind poses' maths (0: before the top-bone fix of 0.2.0), so models built wrong before are rebuilt.
+/// Simplifier: the version of <see cref="MeshDecimator"/> (0: before it could simplify flat-shaded parts), for the same reason.
 /// </remarks>
 public sealed record ModelReport(string Source, string Stamp, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings, IReadOnlyList<ModelLodStats> Lods,
-    string? Origin = null, string? OriginStamp = null, string RigHash = "", int Binds = 0);
+    string? Origin = null, string? OriginStamp = null, string RigHash = "", int Binds = 0, int Simplifier = 0);
 
 /// <summary>Turns the user's .glb into one .tmesh per game LOD: their own LOD meshes when present, else LOD 0 decimated.</summary>
 public static class ModelBuilder
@@ -51,6 +52,20 @@ public static class ModelBuilder
     /// <summary>The bind poses' maths: 2 since the top skinned bone's frame was fixed (0.2.0); reports before have none (0).</summary>
     public const int BindsVersion = 2;
 
+    /// <summary>The simplifier: 1 since flat-shaded parts get smaller too and no part takes the triangles of the others.</summary>
+    public const int SimplifierVersion = 1;
+
+    /// <summary>A far level this many times larger than the game's own ratio asks for: something in it could not be simplified.</summary>
+    private const double FarTooLarge = 1.5;
+
+    /// <summary>
+    /// True for a model with a far level an older simplifier could not make small enough: what it lacked was taken out of the
+    /// other parts, so the body may be crushed. Made again once; the others would come out the same and are left alone.
+    /// </summary>
+    private static bool HasPoorFarLevels(ModelReport report) =>
+        report is { Simplifier: < SimplifierVersion, Lods.Count: > 1 } && report.Lods[0] is { Vertices: > 0, Vanilla: > 0 } near
+        && report.Lods.Skip(1).Any(l => l.Vertices > FarTooLarge * near.Vertices * l.Vanilla / near.Vanilla);
+
     /// <summary>Ends the rig hash of a model whose rig edit moves the top skinned bone or a node above it (built since the fix).</summary>
     public const string TopBindsTag = "+binds2";
 
@@ -59,7 +74,8 @@ public static class ModelBuilder
         RigEdit.Hash(rig) + (RigBinds.TouchesTopFrame(game, rig) ? TopBindsTag : "");
 
     /// <summary>
-    /// True when the model was never built, its .glb or its rig edit changed since, or a built .tmesh is gone. With
+    /// True when the model was never built, its .glb or its rig edit changed since, a built .tmesh is gone, or an older Tyrant
+    /// made a poor far level (<see cref="HasPoorFarLevels"/>). With
     /// <paramref name="game"/> (read only when needed), also a model built before the top-bone fix whose rig edit moves the
     /// top skinned bone or a node above it: its bind poses were made wrong. Without it such a model is not noticed.
     /// </summary>
@@ -67,6 +83,7 @@ public static class ModelBuilder
     {
         var report = ReadReport(modDir, glbFile);
         if (report is null || report.Stamp != Stamp(Path.Combine(modDir, glbFile))) return true;
+        if (HasPoorFarLevels(report)) return true;
         var (recorded, hash) = (report.RigHash ?? "", RigEdit.Hash(rig));
         if (report.Binds >= BindsVersion)
         {
@@ -99,7 +116,7 @@ public static class ModelBuilder
         var previous = origin is null ? ReadReport(modDir, glbFile) : null;
         var (from, fromStamp) = origin is not null ? (origin, Stamp(origin)) : (previous?.Origin, previous?.OriginStamp);
         ModelReport Report(IReadOnlyList<string> errors, IReadOnlyList<string> warnings, IReadOnlyList<ModelLodStats> lods) =>
-            new(glbFile, stamp, errors, warnings, lods, from, fromStamp, RigHash(game, rig), BindsVersion);
+            new(glbFile, stamp, errors, warnings, lods, from, fromStamp, RigHash(game, rig), BindsVersion, SimplifierVersion);
         var renderers = GameRenderers(game);
         IReadOnlyList<ImportedMesh> imported;
         try

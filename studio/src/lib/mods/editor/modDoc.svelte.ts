@@ -34,6 +34,7 @@ export type EditMethod =
   | 'mods.replaceModel'
   | 'mods.removeModel'
   | 'mods.rebuildModels'
+  | 'mods.removeUnusedModels'
   | 'mods.clearRig'
   | 'mods.replaceSound'
   | 'mods.replaceSounds'

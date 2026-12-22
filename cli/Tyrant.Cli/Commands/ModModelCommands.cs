@@ -148,3 +148,38 @@ public sealed class ModRebuildModelsCommand : Command<ModSettings>
         return failed ? ExitCodes.Error : ExitCodes.Ok;
     }
 }
+
+public sealed class ModRemoveUnusedModelsCommand : Command<ModRemoveUnusedModelsCommand.Settings>
+{
+    public sealed class Settings : ModSettings
+    {
+        [CommandOption("--dry-run")]
+        [Description("Only show which models are unused and how large they are.")]
+        public bool DryRun { get; set; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings)
+    {
+        var (ws, _) = CliServices.OpenWorkspace(settings);
+        var mod = ModProject.Open(ws, settings.Id);
+        var unused = mod.UnusedModels();
+        if (unused.Count == 0)
+        {
+            Console.WriteLine($"'{settings.Id}' uses all its models.");
+            return ExitCodes.Ok;
+        }
+        foreach (var model in unused) Console.WriteLine($"  {Megabytes(model.Bytes)}  {model.File}");
+        var what = $"{unused.Count} unused model{(unused.Count == 1 ? "" : "s")} ({Megabytes(unused.Sum(m => m.Bytes))})";
+        if (settings.DryRun)
+        {
+            Console.WriteLine($"Would move {what} to the Recycle Bin.");
+            return ExitCodes.Ok;
+        }
+        var kept = mod.RemoveUnusedModels().Kept;
+        foreach (var file in kept) Console.WriteLine($"  stayed  {file}");
+        Console.WriteLine($"Moved {what} to the Recycle Bin{(kept.Count == 0 ? "" : $", except {kept.Count} file(s)")}.");
+        return kept.Count == 0 ? ExitCodes.Ok : ExitCodes.Error;
+    }
+
+    private static string Megabytes(long bytes) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{bytes / 1048576.0:0.0} MB");
+}

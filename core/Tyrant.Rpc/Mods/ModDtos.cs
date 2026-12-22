@@ -147,6 +147,11 @@ public sealed record ModRemoveModelParams(string Id, string Revision, string Tar
 
 public sealed record ModRebuildModelsParams(string Id, string Revision);
 
+/// <summary>Models the mod no longer uses (old imports), with the size of all their files.</summary>
+public sealed record ModUnusedModels(IReadOnlyList<string> Files, long Bytes);
+
+public sealed record ModRemoveUnusedModelsParams(string Id, string Revision);
+
 public sealed record ModModelPreviewParams(string Id, string Target, string? Skin = null);
 
 public sealed record ModModelPreviewLod(string File, int Vertices);

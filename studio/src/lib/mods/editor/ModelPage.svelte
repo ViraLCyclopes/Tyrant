@@ -178,7 +178,7 @@
   </ul>
   {#each model.errors as e (e)}<p class="warn">{e}</p>{/each}
   {#each model.warnings as w (w)}<p class="hint">{w}</p>{/each}
-  {#if model.stale}<p class="hint">The model's .glb in the mod changed since it was built; Check and Install build it again.</p>{/if}
+  {#if model.stale}<p class="hint">The model's .glb in the mod changed since it was built, or an older Tyrant built it; Check and Install build it again.</p>{/if}
   {#if model.originChanged && model.origin}
     <p class="hint">{model.origin} changed since you added it. Re-import it to use the new version.</p>
     <div class="row"><button onclick={reimport}>Re-import</button></div>

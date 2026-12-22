@@ -526,4 +526,92 @@ public class ModProjectModelsTests
         Assert.NotNull(ModProject.Open(ws, "big-carch").Manifest.Skins[0].Rig);
         Assert.NotNull(mod.RigOf("Carcharodontosaurus", skinId));
     }
+
+    // ---- models left over from before Tyrant removed them itself ----
+
+    /// <summary>A copy of a model's files under another import's name, as Tyrant before 0.2.2 left them when the model was replaced.</summary>
+    private static string LeaveOldImport(ModProject mod, string file, string addedText)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(mod.Dir, file)).Concat(System.Text.Encoding.ASCII.GetBytes(addedText)).ToArray();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..8].ToLowerInvariant();
+        var old = file[..^12] + hash + ".glb";
+        File.WriteAllBytes(Path.Combine(mod.Dir, old), bytes);
+        File.Copy(Path.Combine(mod.Dir, ModelFiles.Lod(file, 0)), Path.Combine(mod.Dir, ModelFiles.Lod(old, 0)));
+        File.WriteAllText(Path.Combine(mod.Dir, ModelFiles.Report(old)), File.ReadAllText(Path.Combine(mod.Dir, ModelFiles.Report(file))).Replace(file, old));
+        return old;
+    }
+
+    [Fact]
+    public void Models_the_mod_no_longer_uses_are_found_with_all_their_files_and_go_to_the_recycle_bin()
+    {
+        var (game, ws, install, mod, reader, glb) = Setup();
+        using var _ = game;
+        mod.ReplaceModel(install, Index(), SpeciesSkinsReader.Load(ws), reader, glb, "Carcharodontosaurus", null, null);
+        var used = mod.Manifest.Models[0].File;
+        Assert.Empty(mod.UnusedModels());
+        var old = LeaveOldImport(mod, used, " ");
+        string[] files = [old, ModelFiles.Lod(old, 0), ModelFiles.Report(old)];
+
+        var unused = Assert.Single(mod.UnusedModels());
+        Assert.Equal(old, unused.File);
+        Assert.Equal(files.Order(), unused.Files.Order());
+        Assert.Equal(files.Sum(f => new FileInfo(Path.Combine(mod.Dir, f)).Length), unused.Bytes);
+
+        var removed = mod.RemoveUnusedModels();
+
+        Assert.Equal(files.Order(), removed.Recycled.Order());
+        Assert.Empty(removed.Kept);
+        Assert.All(files, f => Assert.False(File.Exists(Path.Combine(mod.Dir, f))));
+        Assert.All(new[] { used, ModelFiles.Lod(used, 0), ModelFiles.Report(used) }, f => Assert.True(File.Exists(Path.Combine(mod.Dir, f)), f));
+        Assert.Empty(mod.UnusedModels());
+    }
+
+    [Fact]
+    public void A_model_only_a_skin_uses_is_not_unused()
+    {
+        var (game, ws, install, mod, reader, glb) = Setup();
+        using var _ = game;
+        var species = SpeciesSkinsReader.Load(ws);
+        mod.ReplaceModel(install, Index(), species, reader, glb, "Carcharodontosaurus", null, null);
+        mod.AddSkin(ws, install, Index(), reader, species, "Carcharodontosaurus", "Spiked", "1", new SkinTemplateOptions(Male: true, Female: false, Maps: false));
+        mod.Manifest.Skins[0].Model = LeaveOldImport(mod, mod.Manifest.Models[0].File, " ");
+
+        Assert.Empty(mod.UnusedModels());
+    }
+
+    [Fact]
+    public void Files_the_user_put_into_the_models_folder_or_edited_there_are_left_alone()
+    {
+        var (game, ws, install, mod, reader, glb) = Setup();
+        using var _ = game;
+        mod.ReplaceModel(install, Index(), SpeciesSkinsReader.Load(ws), reader, glb, "Carcharodontosaurus", null, null);
+        var models = Path.Combine(mod.Dir, "models");
+        File.WriteAllText(Path.Combine(models, "my-work.glb"), "mine");
+        File.WriteAllText(Path.Combine(models, "my-work-1a2b3c4d.glb"), "mine, without a report");
+        File.AppendAllText(Path.Combine(mod.Dir, LeaveOldImport(mod, mod.Manifest.Models[0].File, " ")), "edited since");
+
+        Assert.Empty(mod.UnusedModels());
+    }
+
+    [Fact]
+    public void Unused_models_are_found_in_a_mod_that_was_copied_or_unzipped()
+    {
+        var (game, ws, install, mod, reader, glb) = Setup();
+        using var _ = game;
+        mod.ReplaceModel(install, Index(), SpeciesSkinsReader.Load(ws), reader, glb, "Carcharodontosaurus", null, null);
+        var old = LeaveOldImport(mod, mod.Manifest.Models[0].File, " ");
+        File.SetLastWriteTimeUtc(Path.Combine(mod.Dir, old), new DateTime(2026, 11, 6, 0, 0, 0, DateTimeKind.Utc)); // no longer the time in its report
+
+        Assert.Equal(old, Assert.Single(mod.UnusedModels()).File);
+    }
+
+    [Fact]
+    public void A_mod_without_models_has_no_unused_ones()
+    {
+        var (game, _, _, mod, _, _) = Setup();
+        using var _1 = game;
+
+        Assert.Empty(mod.UnusedModels());
+        Assert.Empty(mod.RemoveUnusedModels().Recycled);
+    }
 }

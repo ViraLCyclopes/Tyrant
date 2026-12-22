@@ -687,3 +687,9 @@ Needs the game. Steps marked **(game)** start the game.
 227. **(game, ask first)** With the performance report on and animals of several mods with rig edits in the park: each report ends with
      "Rig edits: … animals with … edited bones" and a line per mod, the costliest first; their times add up to about the "rig edits"
      time in "Tyrant's own code". In a park without such animals those lines are missing.
+228. Open a mod whose model has flat-shaded parts (e.g. New Concavenator's quills) and click **Check**: the model's page then shows a LOD 1 with
+     about the game's share of the vertices, and its preview under **LOD 1** has a whole body, not a few large triangles.
+229. **(game, ask first)** The same animal in the game: walk the camera away from it slowly. The body keeps its shape when the model changes to
+     LOD 1, and the quills do not visibly jump.
+230. A mod with old models in `models\` (a mod made before 0.2.2 whose model was replaced): **Mod details** says how many and how large;
+     **Move them to the Recycle Bin** takes them away, the line goes, and the mod's models still show in 3D. They are in the Windows Recycle Bin.

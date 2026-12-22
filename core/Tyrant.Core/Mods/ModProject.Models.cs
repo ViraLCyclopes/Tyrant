@@ -329,7 +329,7 @@ public sealed partial class ModProject
     private static Dictionary<string, RigOffset>? Owned(IReadOnlyDictionary<string, RigOffset>? rig) =>
         rig is { Count: > 0 } ? new Dictionary<string, RigOffset>(rig, StringComparer.Ordinal) : null;
 
-    /// <summary>Rebuilds every model whose .glb changed since it was built; returns the .glb files rebuilt.</summary>
+    /// <summary>Rebuilds every model whose .glb changed since it was built, or that an older Tyrant built wrong; returns the .glb files rebuilt.</summary>
     public IReadOnlyList<string> RebuildStaleModels(GameInstall install, AssetIndex index, IReadOnlyList<SpeciesSkins> species, IAssetReader reader)
     {
         species = WithSpecies(species, Manifest);

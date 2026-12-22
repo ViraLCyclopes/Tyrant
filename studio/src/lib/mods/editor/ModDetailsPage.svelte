@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getTab } from '$lib/shell/tab.svelte';
   import { getSession } from '$lib/stores/session.svelte';
+  import type { ModUnusedModels } from '$lib/rpc/types.gen';
   import type { ModDoc } from './modDoc.svelte';
   import { textureFacts } from './textureFacts.svelte';
   import { formatBytes } from './textures';
@@ -40,6 +41,26 @@
     facts.reload();
   }
 
+  /** Models from imports before Tyrant removed replaced ones itself; read again after every change to the mod. */
+  let unused = $state.raw<ModUnusedModels | null>(null);
+  let removing = $state(false);
+  let asked = 0;
+  function loadUnused() {
+    const mine = ++asked;
+    session.rpc.call('mods.unusedModels', { id: doc.id }).then(
+      (r) => { if (mine === asked) unused = r; },
+      () => { if (mine === asked) unused = null; },
+    );
+  }
+  $effect(() => { if (doc.detail) loadUnused(); });
+
+  async function removeUnused() {
+    removing = true;
+    // Not undoable: an older mod.json could name a model that is in the Recycle Bin now.
+    await doc.edit('mods.removeUnusedModels', {}, { undoable: false });
+    removing = false;
+  }
+
   async function save() {
     const d = doc.detail;
     if (!d) return;
@@ -66,6 +87,12 @@
     <div class="cook">
       <p class="hint">{packLine}</p>
       <button onclick={cook} disabled={session.busy}>Cook textures</button>
+    </div>
+  {/if}
+  {#if unused && unused.files.length > 0}
+    <div class="cook">
+      <p class="hint" title={unused.files.join('\n')}>{unused.files.length} {unused.files.length === 1 ? 'model' : 'models'} this mod no longer uses {unused.files.length === 1 ? 'takes' : 'take'} {formatBytes(unused.bytes)}: old versions, copied to the game with the mod. Removing them does not change the mod, but clears its undo history.</p>
+      <button onclick={removeUnused} disabled={removing || session.busy}>Move {unused.files.length === 1 ? 'it' : 'them'} to the Recycle Bin</button>
     </div>
   {/if}
   <p class="hint">Id: <code>{doc.id}</code> — the mod's folder name and its key in the game, so it cannot change.</p>

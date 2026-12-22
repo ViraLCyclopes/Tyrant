@@ -70,7 +70,7 @@ internal static class ModCli
         if (!mod.ModelEntries().Any() && !mod.Manifest.Models.Any(m => m.Rig is { Count: > 0 } || m.HeadRig is not null)) return;
         if (TryIndex(ws) is not { } index || TrySpeciesFor(ws, install, mod) is not { } species) return;
         foreach (var file in mod.RebuildStaleModels(install, index, species, CliServices.AssetReader))
-            Console.WriteLine($"  rebuilt  {file} (it changed since it was built)");
+            Console.WriteLine($"  rebuilt  {file} (it changed since it was built, or an older Tyrant built it)");
         if (measureHeadRigs && mod.RefreshHeadRigs(ws, install, index, species, CliServices.AssetReader))
             Console.WriteLine("  re-measured the head look of its species-wide rig edits");
     }

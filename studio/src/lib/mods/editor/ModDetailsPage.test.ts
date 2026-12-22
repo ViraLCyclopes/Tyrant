@@ -83,4 +83,46 @@ describe('Mod details page', () => {
     expect(screen.queryByRole('group', { name: 'Size limit' })).toBeNull();
     expect(rpc.callsTo("mods.sizeRanges")).toHaveLength(0);
   });
+
+  async function withUnused(unused: { files: string[]; bytes: number }, remove?: () => { files: string[]; bytes: number }) {
+    let current = unused;
+    const rpc = new FakeRpc()
+      .on('mods.get', () => modDetail())
+      .on('mods.check', () => ({ errors: [], warnings: [], missingCutouts: [] }))
+      .on('mods.unusedModels', () => current)
+      .on('mods.removeUnusedModels', () => { current = remove?.() ?? { files: [], bytes: 0 }; return modDetail(); });
+    const session = new Session(rpc, new FakePlatform(), memoryStore());
+    const tab = new Tab('tab-mod', session.log, { retitle: () => {}, openTool: () => null });
+    const doc = new ModDoc('red-spot', rpc, tab, () => {});
+    await doc.load();
+    renderWith(ModDetailsPage, session, { doc }, tab);
+    return { rpc, doc };
+  }
+
+  it('says how much models the mod no longer uses take, and moves them to the Recycle Bin', async () => {
+    const { rpc, doc } = await withUnused({ files: ['models/carch-1a2b3c4d.glb', 'models/carch-5e6f7a8b.glb'], bytes: 3720 * 1024 * 1024 });
+    doc.canUndo = true;
+
+    expect(await screen.findByText(/2 models this mod no longer uses take 3720 MB/)).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Move them to the Recycle Bin' }));
+
+    await waitFor(() => expect(rpc.callsTo('mods.removeUnusedModels')[0]?.params).toEqual({ id: 'red-spot', revision: modDetail().revision }));
+    await waitFor(() => expect(screen.queryByText(/no longer uses/)).toBeNull());
+    expect(doc.canUndo).toBe(false); // an older mod.json could name one of them
+  });
+
+  it('keeps naming the ones that could not be moved', async () => {
+    await withUnused({ files: ['models/a-1a2b3c4d.glb', 'models/b-5e6f7a8b.glb'], bytes: 20 * 1024 * 1024 }, () => ({ files: ['models/a-1a2b3c4d.glb'], bytes: 10 * 1024 * 1024 }));
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Move them to the Recycle Bin' }));
+
+    expect(await screen.findByText(/1 model this mod no longer uses takes 10 MB/)).toBeInTheDocument();
+  });
+
+  it('says nothing about unused models when there are none', async () => {
+    const { rpc } = await withUnused({ files: [], bytes: 0 });
+
+    await waitFor(() => expect(rpc.callsTo('mods.unusedModels')).toHaveLength(1));
+    expect(screen.queryByText(/no longer uses/)).toBeNull();
+  });
 });

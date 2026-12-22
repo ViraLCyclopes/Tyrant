@@ -266,4 +266,121 @@ public class MeshDecimatorTests
 
         Assert.Same(mesh, MeshDecimator.Decimate(mesh, 1000));
     }
+
+    // ---- flat-shaded parts and parts that cannot get smaller ----
+
+    /// <summary>The same surface flat shaded, as Blender exports it: every triangle has its own three vertices with its own normal.</summary>
+    private static MeshData FlatShaded(MeshData m, bool uvPerFace = false)
+    {
+        var from = m.Indices.Select(i => (int)i).ToArray();
+        var normals = new Vector3[from.Length];
+        for (var t = 0; t < from.Length; t += 3)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(m.Positions[from[t + 1]] - m.Positions[from[t]], m.Positions[from[t + 2]] - m.Positions[from[t]]));
+            (normals[t], normals[t + 1], normals[t + 2]) = (normal, normal, normal);
+        }
+        return new MeshData
+        {
+            Name = m.Name, Positions = from.Select(v => m.Positions[v]).ToArray(), Normals = normals,
+            Uv0 = from.Select((v, k) => uvPerFace ? new Vector2(k, k % 3) : new Vector2(m.Positions[v].X, m.Positions[v].Y)).ToArray(),
+            Colors = [], Skin = from.Select(v => m.Skin[v]).ToArray(), Indices = Enumerable.Range(0, from.Length).Select(i => (uint)i).ToArray(),
+            SubMeshes = [new SubMesh(0, from.Length, 0)], BindPoses = m.BindPoses,
+            BlendShapes = m.BlendShapes.Select(b => new BlendShape(b.Name, Enumerable.Range(0, from.Length).ToArray(),
+                from.Select(v => b.PositionDeltas[Array.IndexOf(b.VertexIndices, v)]).ToArray(), new Vector3[from.Length])).ToArray(),
+        };
+    }
+
+    private static MeshData Join(MeshData a, MeshData b, Vector3 offset) => new()
+    {
+        Name = a.Name, Positions = [.. a.Positions, .. b.Positions.Select(p => p + offset)], Normals = [.. a.Normals, .. b.Normals],
+        Uv0 = [.. a.Uv0.Length == 0 ? new Vector2[a.VertexCount] : a.Uv0, .. b.Uv0.Length == 0 ? new Vector2[b.VertexCount] : b.Uv0], Colors = [],
+        Skin = [.. a.Skin, .. b.Skin], Indices = [.. a.Indices, .. b.Indices.Select(i => i + (uint)a.VertexCount)],
+        SubMeshes = [new SubMesh(0, a.Indices.Length + b.Indices.Length, 0)], BindPoses = a.BindPoses, BlendShapes = [],
+    };
+
+    /// <summary>Separate two-triangle cards, like feathers: all their edges are open, so nothing in them may move.</summary>
+    private static MeshData Cards(int count)
+    {
+        var positions = Enumerable.Range(0, count).SelectMany(i => new[] { new Vector3(i, 0, 0), new Vector3(i + 0.5f, 0, 0), new Vector3(i, 1, 0), new Vector3(i + 0.5f, 1, 0) }).ToArray();
+        return new MeshData
+        {
+            Name = "Cards", Positions = positions, Normals = Enumerable.Repeat(Vector3.UnitZ, positions.Length).ToArray(), Uv0 = [], Colors = [],
+            Skin = Enumerable.Repeat(new BoneWeight4(0, 0, 0, 0, 1, 0, 0, 0), positions.Length).ToArray(),
+            Indices = Enumerable.Range(0, count).SelectMany(i => new[] { 0, 1, 2, 1, 3, 2 }.Select(k => (uint)(i * 4 + k))).ToArray(),
+            SubMeshes = [new SubMesh(0, count * 6, 0)], BindPoses = [Matrix4x4.Identity], BlendShapes = [],
+        };
+    }
+
+    [Fact]
+    public void A_flat_shaded_part_is_simplified_as_well_as_a_smooth_one()
+    {
+        var flat = FlatShaded(Sphere(32, 16)); // 960 triangles, 2880 vertices
+
+        var lod = MeshDecimator.Decimate(flat, 300);
+
+        Assert.InRange(lod.TriangleCount, 200, 300);
+        Assert.True(lod.VertexCount < 300, $"{lod.VertexCount} vertices"); // smooth now: about one for two triangles
+        Assert.True(Area(lod) >= Area(flat) * 0.85f, $"kept {Area(lod) / Area(flat):P0} of the surface");
+        for (var v = 0; v < lod.VertexCount; v++)
+            Assert.True(Vector3.Dot(lod.Normals[v], Vector3.Normalize(lod.Positions[v])) > 0.95f, "a sphere's normals still point outwards");
+    }
+
+    [Fact]
+    public void A_simplified_flat_shaded_part_keeps_its_weights_and_shape_deltas()
+    {
+        var grid = Grid(20);
+
+        var lod = MeshDecimator.Decimate(FlatShaded(grid), 250);
+
+        Assert.InRange(lod.TriangleCount, 200, 250);
+        for (var v = 0; v < lod.VertexCount; v++)
+        {
+            var original = Array.IndexOf(grid.Positions, lod.Positions[v]);
+            Assert.Equal(grid.Skin[original], lod.Skin[v]);
+            var shape = lod.BlendShapes[0];
+            var k = Array.IndexOf(shape.VertexIndices, v);
+            Assert.Equal(grid.BlendShapes[0].PositionDeltas[original], k >= 0 ? shape.PositionDeltas[k] : Vector3.Zero);
+        }
+    }
+
+    [Fact]
+    public void A_flat_shaded_part_with_its_own_uvs_on_every_face_keeps_them()
+    {
+        var mesh = FlatShaded(Sphere(16, 8), uvPerFace: true); // merging its vertices would smear the texture
+
+        var lod = MeshDecimator.Decimate(mesh, 100);
+
+        Assert.All(lod.Uv0, uv => Assert.Contains(uv, mesh.Uv0));
+        for (var t = 0; t < lod.Indices.Length; t += 3)
+            Assert.Single(Enumerable.Range(0, 3).Select(k => (int)lod.Uv0[lod.Indices[t + k]].X / 3).Distinct());
+    }
+
+    [Fact]
+    public void A_hard_edge_on_a_smooth_part_stays_hard()
+    {
+        var mesh = Grid(20, seam: true);
+        for (var v = 21 * 21; v < mesh.VertexCount; v++)
+        {
+            mesh.Normals[v] = Vector3.UnitX; // the right side of the middle column is lit from another side
+            mesh.Uv0[v] = mesh.Uv0[Array.IndexOf(mesh.Positions, mesh.Positions[v])]; // and that is all that splits it
+        }
+
+        var lod = MeshDecimator.Decimate(mesh, 250);
+
+        Assert.All(lod.Normals, n => Assert.True(n == Vector3.UnitX || n == Vector3.UnitY));
+        Assert.Contains(Vector3.UnitX, lod.Normals);
+    }
+
+    [Fact]
+    public void Parts_that_cannot_get_smaller_do_not_crush_the_body()
+    {
+        var body = Sphere(48, 24); // 2208 triangles
+        var mesh = Join(body, Cards(1500), new Vector3(0, 5, 0)); // and 3000 of feathers
+
+        var lod = MeshDecimator.Decimate(mesh, mesh.TriangleCount * 3 / 10);
+
+        var left = Enumerable.Range(0, lod.TriangleCount).Count(t => lod.Positions[lod.Indices[t * 3]].Y < 2);
+        Assert.InRange(left, body.TriangleCount * 15 / 100, body.TriangleCount * 3 / 10); // at least half of its fair 30%
+        Assert.Equal(3000, lod.TriangleCount - left);
+    }
 }

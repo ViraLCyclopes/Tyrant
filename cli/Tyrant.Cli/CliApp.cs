@@ -133,6 +133,7 @@ public static class CliApp
                 mod.AddCommand<ModRemoveSoundCommand>("remove-sound").WithDescription("Stop replacing a game sound.");
                 mod.AddCommand<ModRigCommand>("rig").WithDescription("Show or clear a species' or a skin's rig edit (made in Blender).");
                 mod.AddCommand<ModRebuildModelsCommand>("rebuild-models").WithDescription("Rebuild a mod's models and their levels of detail.");
+                mod.AddCommand<ModRemoveUnusedModelsCommand>("remove-unused-models").WithDescription("Move models the mod no longer uses (left by older Tyrants) to the Recycle Bin.");
                 mod.AddCommand<ModCheckCommand>("check").WithDescription("Check a mod's files and targets before installing it.");
                 mod.AddCommand<ModRestoreCutoutsCommand>("restore-cutouts").WithDescription("Copy the see-through parts (feathers, hair) of the vanilla textures back into colour PNGs that lost them.");
                 mod.AddCommand<ModExportCommand>("export").WithDescription("Export a mod as a zip players unzip into the game folder.");

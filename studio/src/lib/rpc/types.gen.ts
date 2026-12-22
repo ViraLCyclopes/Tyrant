@@ -970,6 +970,11 @@ export interface ModRemoveSpeciesParams {
   deleteFiles?: boolean;
 }
 
+export interface ModRemoveUnusedModelsParams {
+  id: string;
+  revision: string;
+}
+
 export interface ModRenameSkinParams {
   id: string;
   revision: string;
@@ -1516,6 +1521,11 @@ export interface ModUnityProjectDto {
   readme: string;
 }
 
+export interface ModUnusedModels {
+  files: string[];
+  bytes: number;
+}
+
 export interface ModVanillaSkinLightingDto {
   species: string;
   skin: string;
@@ -1906,6 +1916,7 @@ export interface RpcMethods {
   "mods.removeSkin": { params: ModRemoveSkinParams; result: ModDetail };
   "mods.removeSound": { params: ModRemoveSoundParams; result: ModDetail };
   "mods.removeSpecies": { params: ModRemoveSpeciesParams; result: ModDetail };
+  "mods.removeUnusedModels": { params: ModRemoveUnusedModelsParams; result: ModDetail };
   "mods.renameSkin": { params: ModRenameSkinParams; result: ModDetail };
   "mods.replace": { params: ModReplaceParams; result: ModsListResult };
   "mods.replaceModel": { params: ModReplaceModelParams; result: ModDetail };
@@ -1950,6 +1961,7 @@ export interface RpcMethods {
   "mods.textures": { params: ModIdParams; result: ModTexturesResult };
   "mods.thinFilm": { params: ModThinFilmParams; result: ModThinFilm };
   "mods.thumbnail": { params: ModThumbnailParams; result: ModThumbnailResult };
+  "mods.unusedModels": { params: ModIdParams; result: ModUnusedModels };
   "mods.updateDatabases": { params: DatabaseUpdateParams; result: DatabaseUpdateResult };
   "mods.vanillaSkins": { params: ModVanillaSkinsParams; result: ModVanillaSkinList };
   "sounds.forSpecies": { params: SoundsForSpeciesParams; result: SoundsForSpeciesResult };

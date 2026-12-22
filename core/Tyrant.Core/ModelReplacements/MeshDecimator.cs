@@ -10,6 +10,8 @@ namespace Tyrant.Core.ModelReplacements;
 /// target vertices as they are, so every surviving vertex keeps its own skin weights, UVs, colour and shape-key deltas
 /// exactly. Positions on open borders never move. It stops at the target triangle count, or earlier when the next collapse
 /// would move the surface by more than <see cref="ShapeTolerance"/> of the mesh's size, so a far LOD is never crushed.
+/// Flat-shaded parts become smooth first (<see cref="SmoothFlatParts"/>), and parts that cannot get smaller do not take the
+/// triangles of the others (<see cref="FairShare"/>).
 /// </summary>
 public static class MeshDecimator
 {
@@ -19,10 +21,17 @@ public static class MeshDecimator
     /// <summary>The furthest a collapse may move the surface (root mean square), as a share of the bounding box diagonal.</summary>
     public const double ShapeTolerance = 0.01;
 
+    /// <summary>
+    /// Every separate piece keeps at least this much of its fair share of the target. Without it, pieces that cannot get
+    /// smaller (feather cards: all their edges are open) would be paid for by the body.
+    /// </summary>
+    private const double FairShare = 0.5;
+
     public static MeshData Decimate(MeshData mesh, int targetTriangles)
     {
         var n = mesh.VertexCount;
         if (targetTriangles >= mesh.TriangleCount || n == 0) return mesh;
+        mesh = SmoothFlatParts(mesh);
         var size = (mesh.Positions.Aggregate(Vector3.Max) - mesh.Positions.Aggregate(Vector3.Min)).Length();
         var maxError = Math.Pow(ShapeTolerance * size, 2);
 
@@ -82,6 +91,12 @@ public static class MeshDecimator
             q[groupOf[c]] += plane;
         }
 
+        // The triangles left of each separate piece, and how few it may get.
+        var pieceOfVertex = PieceOfVertex(mesh);
+        var pieceTris = new int[n];
+        foreach (var t in tris) pieceTris[pieceOfVertex[t.A]]++;
+        var fewest = pieceTris.Select(count => (int)Math.Ceiling(count * FairShare * targetTriangles / tris.Count)).ToArray();
+
         var deadVertex = new bool[n];
         var deadGroup = new bool[groups];
         var version = new int[groups];
@@ -101,6 +116,8 @@ public static class MeshDecimator
         while (aliveTris > targetTriangles && queue.TryDequeue(out var c, out var cost))
         {
             if (deadGroup[c.U] || deadGroup[c.V] || version[c.U] != c.VersionU || version[c.V] != c.VersionV) continue;
+            var piece = pieceOfVertex[groupVerts[c.V][0]];
+            if (pieceTris[piece] <= fewest[piece]) continue;
             // The cheapest collapse left already bends the surface too far: everything after it would bend it more.
             if ((q[c.U] + q[c.V]).MeanSquaredDistance(cost) > maxError) break;
             var map = MapCopies(c.U, c.V);
@@ -115,6 +132,7 @@ public static class MeshDecimator
                     {
                         aliveTri[t] = false; // it spanned the collapsed edge
                         aliveTris--;
+                        pieceTris[piece]--;
                         vertexTris[tri.A].Remove(t);
                         vertexTris[tri.B].Remove(t);
                         vertexTris[tri.C].Remove(t);
@@ -182,6 +200,149 @@ public static class MeshDecimator
         IEnumerable<int> Neighbours(int g) =>
             groupVerts[g].SelectMany(v => vertexTris[v]).SelectMany(t => new[] { tris[t].A, tris[t].B, tris[t].C })
                 .Select(w => groupOf[w]).Where(w => w != g).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// The mesh with its flat-shaded pieces shaded smoothly. In a flat-shaded piece every face has its own copy of each vertex,
+    /// so no vertex has a neighbour that all its copies share and nothing could collapse. Copies that differ only in their
+    /// normal become one vertex with the average normal, which from far away looks the same. Only pieces where most points are
+    /// stuck for that reason: a hard edge on a smooth piece can collapse along itself and stays hard.
+    /// </summary>
+    private static MeshData SmoothFlatParts(MeshData mesh)
+    {
+        var n = mesh.VertexCount;
+        if (mesh.Normals.Length != n) return mesh;
+        var corners = new int[mesh.SubMeshes.Sum(s => s.IndexCount / 3 * 3)];
+        var subMeshes = new SubMesh[mesh.SubMeshes.Length];
+        var at = 0;
+        for (var s = 0; s < subMeshes.Length; s++)
+        {
+            var sub = mesh.SubMeshes[s];
+            subMeshes[s] = new SubMesh(at, sub.IndexCount / 3 * 3, 0);
+            for (var k = 0; k < sub.IndexCount / 3 * 3; k++) corners[at++] = (int)mesh.Indices[sub.FirstIndex + k] + sub.BaseVertex;
+        }
+
+        // The used vertices of each position, and the corners of each vertex.
+        var cornersOf = Lists(corners, n);
+        var pointIds = new Dictionary<Vector3, int>();
+        var pointOf = new int[n];
+        for (var v = 0; v < n; v++)
+        {
+            if (cornersOf.Start[v] == cornersOf.Start[v + 1]) { pointOf[v] = -1; continue; }
+            if (!pointIds.TryGetValue(mesh.Positions[v], out pointOf[v])) pointIds[mesh.Positions[v]] = pointOf[v] = pointIds.Count;
+        }
+        var used = Enumerable.Range(0, n).Where(v => pointOf[v] >= 0).ToArray();
+        if (used.Length == pointIds.Count) return mesh; // no copies at all
+        var copiesOf = Lists(used.Select(v => pointOf[v]).ToArray(), pointIds.Count);
+
+        // Each vertex → the first copy that differs from it only in its normal.
+        var deltas = mesh.BlendShapes.Select(shape =>
+        {
+            var of = new Vector3[n];
+            for (var k = 0; k < shape.VertexIndices.Length; k++)
+                if (shape.VertexIndices[k] >= 0 && shape.VertexIndices[k] < n) of[shape.VertexIndices[k]] = shape.PositionDeltas[k];
+            return of;
+        }).ToArray();
+        bool Same(int a, int b) =>
+            (mesh.Uv0.Length != n || mesh.Uv0[a] == mesh.Uv0[b]) && (mesh.Colors.Length != n || mesh.Colors[a] == mesh.Colors[b])
+            && (mesh.Skin.Length != n || mesh.Skin[a].Equals(mesh.Skin[b])) && deltas.All(d => d[a] == d[b]);
+        var first = Enumerable.Range(0, n).ToArray();
+        var firsts = new List<int>();
+        IEnumerable<int> Copies(int point) => copiesOf.In(point).Select(k => used[k]);
+        for (var p = 0; p < pointIds.Count; p++)
+        {
+            if (copiesOf.Start[p + 1] - copiesOf.Start[p] < 2) continue;
+            firsts.Clear();
+            foreach (var v in Copies(p))
+            {
+                var same = firsts.FindIndex(f => Same(f, v));
+                if (same < 0) firsts.Add(v);
+                else first[v] = firsts[same];
+            }
+        }
+
+        // The points that could collapse but for their normals, per piece.
+        var pieceOf = PieceOfVertex(mesh);
+        var (points, stuck) = (new int[n], new int[n]);
+        var seen = new HashSet<(int Copy, int Neighbour)>();
+        var shared = new Dictionary<int, int>();
+        bool Free(int point, Func<int, int> copyOf)
+        {
+            seen.Clear();
+            shared.Clear();
+            foreach (var v in Copies(point))
+                foreach (var k in cornersOf.In(v))
+                    for (var other = k / 3 * 3; other < k / 3 * 3 + 3; other++)
+                        if (pointOf[corners[other]] is var q && q != point && seen.Add((copyOf(v), q))) shared[q] = shared.GetValueOrDefault(q) + 1;
+            var copies = Copies(point).Select(copyOf).Distinct().Count();
+            return shared.Values.Any(count => count == copies);
+        }
+        for (var p = 0; p < pointIds.Count; p++)
+        {
+            var piece = pieceOf[used[copiesOf.Items[copiesOf.Start[p]]]];
+            points[piece]++;
+            if (Copies(p).Any(v => first[v] != v) && !Free(p, v => v) && Free(p, v => first[v])) stuck[piece]++;
+        }
+        if (!Enumerable.Range(0, n).Any(piece => stuck[piece] * 2 > points[piece])) return mesh;
+        for (var v = 0; v < n; v++)
+            if (stuck[pieceOf[v]] * 2 <= points[pieceOf[v]]) first[v] = v;
+
+        // One vertex for the copies: the average of their normals, by the area of their faces.
+        var area = new float[n];
+        for (var k = 0; k < corners.Length; k += 3)
+        {
+            var (a, b, c) = (mesh.Positions[corners[k]], mesh.Positions[corners[k + 1]], mesh.Positions[corners[k + 2]]);
+            var size = Vector3.Cross(b - a, c - a).Length();
+            for (var i = 0; i < 3; i++) area[corners[k + i]] += size;
+        }
+        var merged = new bool[n];
+        for (var v = 0; v < n; v++)
+            if (first[v] != v) merged[first[v]] = true;
+        Vector3[] Average(Vector3[] values)
+        {
+            var (sum, weight) = (new Vector3[n], new float[n]);
+            for (var v = 0; v < n; v++)
+            {
+                sum[first[v]] += values[v] * area[v];
+                weight[first[v]] += area[v];
+            }
+            return values.Select((value, v) => merged[v] && weight[v] > 0 ? sum[v] / weight[v] : value).ToArray();
+        }
+        var normals = Average(mesh.Normals);
+        for (var v = 0; v < n; v++)
+            if (merged[v]) normals[v] = normals[v].Length() > 1e-3f ? Vector3.Normalize(normals[v]) : mesh.Normals[v]; // two sides that cancel out
+        var shapes = mesh.BlendShapes.Select((shape, s) =>
+        {
+            var normalDeltas = new Vector3[n];
+            for (var k = 0; k < shape.VertexIndices.Length && k < shape.NormalDeltas.Length; k++)
+                if (shape.VertexIndices[k] >= 0 && shape.VertexIndices[k] < n) normalDeltas[shape.VertexIndices[k]] = shape.NormalDeltas[k];
+            normalDeltas = Average(normalDeltas);
+            return new BlendShape(shape.Name, Enumerable.Range(0, n).ToArray(), deltas[s], normalDeltas);
+        }).ToArray();
+        return new MeshData
+        {
+            Name = mesh.Name, Positions = mesh.Positions, Normals = normals, Uv0 = mesh.Uv0, Colors = mesh.Colors, Skin = mesh.Skin,
+            Indices = corners.Select(v => (uint)first[v]).ToArray(), SubMeshes = subMeshes, BindPoses = mesh.BindPoses, BlendShapes = shapes,
+        };
+    }
+
+    /// <summary>The places in <paramref name="owners"/> of each owner (0 up to <paramref name="count"/>), without a list for each.</summary>
+    private static OwnedLists Lists(int[] owners, int count)
+    {
+        var start = new int[count + 1];
+        foreach (var owner in owners) start[owner + 1]++;
+        for (var i = 0; i < count; i++) start[i + 1] += start[i];
+        var (items, next) = (new int[owners.Length], start[..count]);
+        for (var i = 0; i < owners.Length; i++) items[next[owners[i]]++] = i;
+        return new OwnedLists(start, items);
+    }
+
+    private readonly record struct OwnedLists(int[] Start, int[] Items)
+    {
+        public IEnumerable<int> In(int owner)
+        {
+            for (var i = Start[owner]; i < Start[owner + 1]; i++) yield return Items[i];
+        }
     }
 
     /// <summary>How many separate pieces (other than the largest) are smaller than <paramref name="maxShare"/> of the mesh's size.</summary>

@@ -233,4 +233,40 @@ public class ModelBuilderTests
                 if (MathF.Abs(a[r, c] - b[r, c]) > 1e-4f) return false;
         return true;
     }
+
+    // ---- far levels made before flat-shaded parts were simplified ----
+
+    /// <summary>The build report with two levels of these sizes (the game's: 100 and 30 vertices), as a Tyrant before the fix wrote it.</summary>
+    private static (string Dir, string Glb) WithOldLevels(int vertices0, int vertices1, bool old = true)
+    {
+        var (dir, glb, game) = Setup();
+        ModelBuilder.Build(dir, glb, game);
+        var path = Path.Combine(dir, ModelFiles.Report(glb));
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        System.Text.Json.Nodes.JsonObject Level(int vertices, int vanilla) => new() { ["file"] = ModelFiles.Lod(glb, 0), ["vertices"] = vertices, ["index32"] = false, ["vanilla"] = vanilla };
+        json["lods"] = new System.Text.Json.Nodes.JsonArray(Level(vertices0, 100), Level(vertices1, 30));
+        if (old) json.Remove("simplifier");
+        File.WriteAllText(path, json.ToJsonString());
+        return (dir, glb);
+    }
+
+    [Theory]
+    [InlineData(1000, 700, true)] // the game's ratio is 30%: something could not be simplified, and the body paid for it
+    [InlineData(1000, 300, false)]
+    [InlineData(1000, 420, false)] // copies at seams make it a little more
+    [InlineData(1000, 20, false)]
+    public void A_far_level_an_older_tyrant_could_not_make_small_enough_is_made_again(int vertices0, int vertices1, bool stale)
+    {
+        var (dir, glb) = WithOldLevels(vertices0, vertices1);
+
+        Assert.Equal(stale, ModelBuilder.IsStale(dir, glb));
+    }
+
+    [Fact]
+    public void A_far_level_that_stays_large_is_made_again_only_once()
+    {
+        var (dir, glb) = WithOldLevels(1000, 700, old: false);
+
+        Assert.False(ModelBuilder.IsStale(dir, glb));
+    }
 }
