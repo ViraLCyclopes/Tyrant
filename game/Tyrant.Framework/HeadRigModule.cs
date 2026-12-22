@@ -95,7 +95,8 @@ namespace Tyrant.Framework
             lengthField.SetValue(config, length);
             boomField.SetValue(config, new Quaternion(boom.X, boom.Y, boom.Z, boom.W));
             headField.SetValue(config, new Quaternion(head.X, head.Y, head.Z, head.W));
-            property.SetValue(data, config, null);
+            // Since December 2026 the property has no setter, only the field it reads.
+            if (!Members.SetEvenReadOnly(data, property.Name, config)) throw new MissingMemberException("AnimalData.HeadNeckRigConfigAdult cannot be written");
         }
 
         private static RigQuaternion Rig(Quaternion q) => new RigQuaternion(q.x, q.y, q.z, q.w);

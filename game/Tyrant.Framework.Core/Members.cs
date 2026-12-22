@@ -51,6 +51,26 @@ namespace Tyrant.Framework.Core
             }
         }
 
+        /// <summary>
+        /// As <see cref="Set"/>, but a property without a setter is written through the field it reads, found by the usual names
+        /// and the property's own type (AnimalData.HeadNeckRigConfigAdult lost its setter in the December 2026 update). False
+        /// when there is no such field.
+        /// </summary>
+        public static bool SetEvenReadOnly(object target, string name, object? value)
+        {
+            if (Set(target, name, value)) return true;
+            if (!(Find(target.GetType(), name) is PropertyInfo property)) return false;
+            var camel = char.ToLowerInvariant(name[0]) + name.Substring(1);
+            foreach (var candidate in new[] { "<" + name + ">k__BackingField", camel, "_" + camel })
+            {
+                var field = property.DeclaringType!.GetField(candidate, Instance | BindingFlags.DeclaredOnly);
+                if (field == null || field.FieldType != property.PropertyType) continue;
+                field.SetValue(target, value);
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Puts a new, empty instance of the member's type in it (an event without the original's listeners); null if it cannot.</summary>
         public static object? Replace(object target, string name)
         {
