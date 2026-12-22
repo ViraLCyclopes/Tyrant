@@ -678,3 +678,5 @@ Needs the game. Steps marked **(game)** start the game.
      the animal still has its look, `Latest.log` says "1 single-animal look(s) for save", and `UserData/Tyrant/Looks` has the save's file.
 223. **(game, ask first)** With a mod that replaces a sound for one species only: that species plays it, others keep theirs, and
      `Latest.log` has no `AccessTools.Field: Could not find field` line about `isPlaying` or `uniqueID`.
+224. **(game, ask first)** With the performance report on, a park with many animals whose rig edits move `HeadIK` or other small bones: the
+     report's rig edits time is lower than with 0.2.6-beta, and the animals look the same, also right after placing them and when grown.
