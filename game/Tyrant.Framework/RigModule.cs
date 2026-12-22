@@ -34,6 +34,7 @@ namespace Tyrant.Framework
             public readonly RigBoneState State = new RigBoneState();
             public Vector3 CopiedPosition, CopiedScale;
             public object? Virtual; // the game's VLib.VirtualValueTransform for this bone (a handle on native memory)
+            public readonly MissingBone Missing = new MissingBone();
         }
 
         private sealed class Animal
@@ -53,7 +54,7 @@ namespace Tyrant.Framework
         private static int _failures;
 
         // The game's virtual bone tree, by reflection (the repo has no game assemblies).
-        private static PropertyInfo? _native, _valueCopy, _transformTree, _localPosition, _localScale, _isCreated, _transformId;
+        private static PropertyInfo? _native, _valueCopy, _transformTree, _localPosition, _localScale, _isCreated, _transformId, _treeIsCreated;
         private static FieldInfo? _skeleton, _x, _y, _z;
         private static MethodInfo? _tryGet, _tryGetBone;
         private static Type? _float3;
@@ -62,7 +63,7 @@ namespace Tyrant.Framework
         // The same members as compiled calls (CompiledAccess): they run for every edited bone of every animal, every frame.
         private static ReadVector? _readPosition, _readScale;
         private static Action<object, float, float, float>? _writePosition, _writeScale;
-        private static Func<object, bool>? _created;
+        private static Func<object, bool>? _created, _treeExists;
         private static Func<object, int>? _id;
         private static bool _compiled, _readChecked, _writeChecked;
 
@@ -122,6 +123,7 @@ namespace Tyrant.Framework
             _x = _float3 == null ? null : AccessTools.Field(_float3, "x");
             _y = _float3 == null ? null : AccessTools.Field(_float3, "y");
             _z = _float3 == null ? null : AccessTools.Field(_float3, "z");
+            _treeIsCreated = _transformTree == null ? null : AccessTools.Property(_transformTree.PropertyType, "IsCreated");
             var found = _tryGet != null && _localPosition != null && _localScale != null && _isCreated != null && _transformId != null
                 && _float3 != null && _x != null && _y != null && _z != null && _localScale.PropertyType == _float3;
             if (found) Compile();
@@ -139,6 +141,7 @@ namespace Tyrant.Framework
                 _writeScale = CompiledAccess.VectorWriter(_localScale!);
                 _created = CompiledAccess.Getter<bool>(_isCreated!);
                 _id = CompiledAccess.Getter<int>(_transformId!);
+                _treeExists = _treeIsCreated == null ? null : CompiledAccess.Getter<bool>(_treeIsCreated);
                 _compiled = true;
             }
             catch (Exception ex)
@@ -156,6 +159,7 @@ namespace Tyrant.Framework
             _writeScale = (v, x, y, z) => _localScale!.SetValue(v, Make(x, y, z), null);
             _created = v => (bool)_isCreated!.GetValue(v, null);
             _id = v => (int)_transformId!.GetValue(v, null);
+            _treeExists = _treeIsCreated == null ? (Func<object, bool>?)null : v => (bool)_treeIsCreated.GetValue(v, null);
             FrameworkMod.Log.Msg("Rig edits use the slower way to reach the game's bone tree: " + why + ".");
         }
 
@@ -337,6 +341,7 @@ namespace Tyrant.Framework
             if (bone.Virtual != null && _created!(bone.Virtual) && _id!(bone.Virtual) == bone.TransformId)
                 return bone.RootIdIsThis(animal) ? null : bone.Virtual;
             bone.Virtual = null;
+            if (bone.Missing.StillMissing(_treeExists)) return null;
             if (tree == null)
             {
                 var native = _native!.GetValue(animal.Owner, null);
@@ -347,7 +352,11 @@ namespace Tyrant.Framework
             try
             {
                 args[0] = t;
-                if (!(bool)_tryGet!.Invoke(tree, args) || args[1] == null) return null;
+                if (!(bool)_tryGet!.Invoke(tree, args) || args[1] == null)
+                {
+                    bone.Missing.NotIn(tree!);
+                    return null;
+                }
                 var handle = args[1];
                 if (animal.RootId == 0 && _tryGetBone != null && _rootBone != null)
                 {
