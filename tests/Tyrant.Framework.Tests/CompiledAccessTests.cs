@@ -81,4 +81,51 @@ public class CompiledAccessTests
     {
         Assert.Throws<MissingMethodException>(() => CompiledAccess.VectorWriter(typeof(string).GetProperty("Length")!));
     }
+
+    /// <summary>Like the game's bone tree: scale is kept as the lengths of a turned matrix's axes, so it comes back rounded.</summary>
+    public struct MatrixBone
+    {
+        public static System.Numerics.Matrix4x4 Matrix = System.Numerics.Matrix4x4.CreateFromYawPitchRoll(0.7f, 0.3f, 1.1f);
+
+        public Float3 localScale
+        {
+            get => new(Row(0).Length(), Row(1).Length(), Row(2).Length());
+            set
+            {
+                var turn = System.Numerics.Matrix4x4.CreateFromYawPitchRoll(0.7f, 0.3f, 1.1f);
+                Matrix = System.Numerics.Matrix4x4.CreateScale(value.x, value.y, value.z) * turn;
+            }
+        }
+
+        private static System.Numerics.Vector3 Row(int i) => new(Matrix[i, 0], Matrix[i, 1], Matrix[i, 2]);
+    }
+
+    [Fact]
+    public void A_scale_written_to_the_bone_tree_counts_as_landed_though_it_comes_back_rounded()
+    {
+        // An exact compare said "a compiled write did not land" and rig edits went the slow way for the whole session.
+        object bone = new MatrixBone();
+        var read = CompiledAccess.VectorReader(Property<MatrixBone>("localScale"), Field("x"), Field("y"), Field("z"));
+        var write = CompiledAccess.VectorWriter(Property<MatrixBone>("localScale"));
+        var rounded = 0;
+        for (var i = 1; i <= 200; i++)
+        {
+            var scale = new RigVector3(0.05f * i, 1.067f, 0.97f * 1.1f);
+            write(bone, scale.X, scale.Y, scale.Z);
+            read(bone, out var x, out var y, out var z);
+            var back = new RigVector3(x, y, z);
+            if (back != scale) rounded++;
+            Assert.True(CompiledAccess.Landed(scale, back), $"{scale} came back as {back}");
+        }
+        Assert.True(rounded > 0); // otherwise this test shows nothing
+    }
+
+    [Fact]
+    public void A_write_that_changed_nothing_or_gave_no_number_has_not_landed()
+    {
+        Assert.False(CompiledAccess.Landed(new RigVector3(1.1f, 1.1f, 1.1f), RigVector3.One));
+        Assert.False(CompiledAccess.Landed(new RigVector3(0, 0.23f, 0.05f), new RigVector3(0, 0.2f, 0.05f)));
+        Assert.False(CompiledAccess.Landed(RigVector3.One, new RigVector3(1, float.NaN, 1)));
+        Assert.True(CompiledAccess.Landed(new RigVector3(0, 0.23f, -0.05f), new RigVector3(0, 0.23f, -0.05f)));
+    }
 }

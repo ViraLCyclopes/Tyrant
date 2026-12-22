@@ -56,6 +56,15 @@ namespace Tyrant.Framework.Core
             return Expression.Lambda<Action<object, float, float, float>>(body, target, x, y, z).Compile();
         }
 
+        /// <summary>
+        /// Whether a vector that was written is what reads back. Not an exact compare: the game's bone tree keeps a scale inside
+        /// a matrix, so it comes back rounded.
+        /// </summary>
+        public static bool Landed(RigVector3 written, RigVector3 read) =>
+            Close(written.X, read.X) && Close(written.Y, read.Y) && Close(written.Z, read.Z);
+
+        private static bool Close(float a, float b) => Math.Abs(a - b) <= 1e-4f * Math.Max(1f, Math.Abs(a));
+
         /// <summary>The boxed target as its own type: a struct is used inside its box, not copied out of it.</summary>
         private static Expression Instance(ParameterExpression target, MemberInfo member)
         {

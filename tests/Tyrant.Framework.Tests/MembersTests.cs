@@ -15,6 +15,27 @@ public class MembersTests
         public Changed onReadOnly => _changed;
     }
     private class DerivedToggle : ToggleLike { }
+
+    // AnimalData.HeadNeckRigConfigAdult before the December 2026 update, after it, and with nothing to write to.
+    private class AutoProperty { public int BoomLength { get; private set; } = 1; }
+    private class ReadsItsField
+    {
+        private int boomLength = 1;
+        public int BoomLength => boomLength;
+    }
+    private class DerivedReadsItsField : ReadsItsField { }
+    private class ReadsUnderscoreField
+    {
+        private int _boomLength = 1;
+        public int BoomLength => _boomLength;
+    }
+    private class GetterOnlyAuto { public int BoomLength { get; } = 1; }
+    private class Computed { public int BoomLength => 1; }
+    private class OtherKindOfField
+    {
+        private string boomLength = "1";
+        public int BoomLength => boomLength.Length;
+    }
     private static class Statics
     {
         public static string[] Languages = ["English", "French"];
@@ -64,5 +85,29 @@ public class MembersTests
         Assert.Equal(new[] { "English", "French" }, Members.GetStatic(typeof(Statics), "Languages"));
         Assert.Equal("English", Members.GetStatic(typeof(Statics), "Current"));
         Assert.Null(Members.GetStatic(typeof(Statics), "Missing"));
+    }
+
+    [Theory]
+    [InlineData(typeof(AutoProperty))]
+    [InlineData(typeof(ReadsItsField))]
+    [InlineData(typeof(DerivedReadsItsField))]
+    [InlineData(typeof(ReadsUnderscoreField))]
+    [InlineData(typeof(GetterOnlyAuto))]
+    public void A_property_that_lost_its_setter_is_written_through_the_field_it_reads(Type type)
+    {
+        var target = Activator.CreateInstance(type)!;
+        Assert.True(Members.SetEvenReadOnly(target, "BoomLength", 5));
+        Assert.Equal(5, Members.Get(target, "BoomLength"));
+    }
+
+    [Theory]
+    [InlineData(typeof(Computed))]
+    [InlineData(typeof(OtherKindOfField))]
+    public void With_no_field_of_its_kind_behind_it_nothing_is_written_and_it_says_so(Type type)
+    {
+        var target = Activator.CreateInstance(type)!;
+        Assert.False(Members.SetEvenReadOnly(target, "BoomLength", 5));
+        Assert.Equal(1, Members.Get(target, "BoomLength"));
+        Assert.False(Members.SetEvenReadOnly(target, "missing", 5));
     }
 }

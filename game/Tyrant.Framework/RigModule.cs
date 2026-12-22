@@ -325,10 +325,10 @@ namespace Tyrant.Framework
         {
             write(v, value.X, value.Y, value.Z);
             if (!_compiled || _writeChecked) return;
-            // Once: the compiled write must be what reflection reads back, or reflection is used from here on.
+            // Once: the compiled write must be what reflection reads back (a scale is rounded), or reflection is used from here on.
             _writeChecked = true;
             ReadSlow(property, v, out var x, out var y, out var z);
-            if (x == value.X && y == value.Y && z == value.Z) return;
+            if (CompiledAccess.Landed(value, new RigVector3(x, y, z))) return;
             UseReflection("a compiled write did not land");
             property.SetValue(v, Make(value.X, value.Y, value.Z), null);
         }

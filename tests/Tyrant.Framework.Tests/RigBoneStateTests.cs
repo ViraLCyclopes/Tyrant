@@ -60,16 +60,49 @@ public class RigBoneStateTests
         Assert.Equal(1.5f, p.Y, 5);
     }
 
-    [Fact]
-    public void Only_exact_translations_skip_rotation_and_scale()
+    private static float Degrees(float d) => d * MathF.PI / 180;
+
+    [Theory]
+    [InlineData(0f, 1f)]
+    [InlineData(0.0033f, 1f)] // the most a real mod's export left on a bone that was only moved
+    [InlineData(0f, 1.000005f)]
+    public void A_moved_bone_with_rounding_noise_from_the_model_export_is_only_moved(float degrees, float scale)
     {
-        Assert.True(RigBoneState.IsTranslation(Lift));
         var edit = Lift;
-        edit.Rotate = Turn(0.00001f);
+        edit.Rotate = Turn(Degrees(degrees));
+        edit.Scale = new RigVector3(1, scale, 1);
+        Assert.True(RigBoneState.IsTranslation(edit));
+
+        // The same rotation, written the other way round.
+        edit.Rotate = new RigQuaternion(-edit.Rotate.X, -edit.Rotate.Y, -edit.Rotate.Z, -edit.Rotate.W);
+        Assert.True(RigBoneState.IsTranslation(edit));
+    }
+
+    [Theory]
+    [InlineData(0.05f, 1f)]
+    [InlineData(-0.05f, 1f)]
+    [InlineData(180f, 1f)]
+    [InlineData(0f, 1.001f)]
+    [InlineData(0f, 0.999f)]
+    public void A_small_turn_or_scale_someone_made_is_applied(float degrees, float scale)
+    {
+        var edit = Lift;
+        edit.Rotate = Turn(Degrees(degrees));
+        edit.Scale = new RigVector3(1, scale, 1);
         Assert.False(RigBoneState.IsTranslation(edit));
-        edit = Lift;
-        edit.Scale.Y = 1.0000001f;
-        Assert.False(RigBoneState.IsTranslation(edit));
+    }
+
+    [Fact]
+    public void Leaving_the_noise_out_moves_nothing_by_a_visible_amount()
+    {
+        // The largest turn that counts as noise, on a bone 10 m from its parent.
+        var edit = Lift;
+        edit.Rotate = Turn(Degrees(0.0099f));
+        Assert.True(RigBoneState.IsTranslation(edit));
+        var full = new RigVector3(10, 0, 0);
+        var (r, s) = (RigQuaternion.Identity, RigVector3.One);
+        edit.Apply(ref full, ref r, ref s);
+        Assert.InRange(RigVector3.Distance(full, new RigVector3(10, 0, 0) + edit.Move), 0, 0.002f);
     }
 
     [Fact]
