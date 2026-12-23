@@ -145,14 +145,15 @@ Each minute in a park gives one report:
 - **Performance:** the average frames per second, the longest frame and how many took over a tenth of a second.
 - **Tyrant's own code:** how much of each frame it takes. If this is small, Tyrant's code is not what slows the game; the
   mods' textures and models still can be.
-- **Per frame:** how long the processor (main and render thread) and the graphics card work on a frame. The largest one
-  sets the speed.
+- **Per frame:** how long the processor's main thread works on a frame and how long it then waits. Next to no waiting: the
+  main thread sets the speed. A lot of waiting: the graphics card does, or the frame limit, which is named at the end of the
+  line. The graphics card's own number is only an upper bound, because it can hold time in which the card waited too.
 - **Graphics memory:** what the game uses of what Windows allows it, and how much of that is mod textures. When it says
   TOO MUCH, a lower texture quality in the game's settings helps, as do fewer mods.
 - **Animals:** how many the park has, and how many come from mods.
 - **Rig edits** (only when animals have one): how many bones mods move, turn or scale on the animals, how long each step of
-  that takes, and below it the mods whose rig edits take the most time. A bone that is only moved costs less than one that
-  is also turned or scaled.
+  that takes, and below it the mods whose rig edits take the most time. The time is shared out by the number of edited bones:
+  many animals with many edited bones cost the most.
 
 Loading screens, menus and times when the game's window is not in front are left out.
 

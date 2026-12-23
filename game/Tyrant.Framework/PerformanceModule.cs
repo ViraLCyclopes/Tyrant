@@ -105,6 +105,9 @@ namespace Tyrant.Framework
                 DrawCalls = Count(_drawCalls),
                 Triangles = Count(_triangles),
                 Rigs = RigModule.Costs(),
+                VerticalSync = QualitySettings.vSyncCount,
+                ScreenHz = Screen.currentResolution.refreshRateRatio.value,
+                FrameLimit = Application.targetFrameRate,
             };
             if (MaterialsModule.LoadedAnimalContexts(out var animals) is { } total)
             {

@@ -5,7 +5,11 @@ using System.Linq;
 
 namespace Tyrant.Framework.Core
 {
-    /// <summary>How long the game's main thread, its render thread and the graphics card worked on a frame, in ms; 0: not known.</summary>
+    /// <summary>
+    /// How long the game's main thread, its render thread and the graphics card worked on a frame, in ms; 0: not known. Unity's
+    /// time for the card runs from the frame's first drawing to its last, so it can hold time in which the card only waited for
+    /// the processor.
+    /// </summary>
     public readonly struct FrameTimes
     {
         public FrameTimes(double main, double render, double card) => (Main, Render, Card) = (main, render, card);
@@ -29,6 +33,12 @@ namespace Tyrant.Framework.Core
 
         /// <summary>In the last frame.</summary>
         public long? DrawCalls, Triangles;
+
+        /// <summary>What limits the frame rate on purpose: Unity's vSyncCount (null: not known), the screen's rate (0: not known) and targetFrameRate.</summary>
+        public int? VerticalSync;
+
+        public double ScreenHz;
+        public int FrameLimit;
 
         public long ModTextureBytes;
         public int ModTextures;
@@ -110,11 +120,13 @@ namespace Tyrant.Framework.Core
                     + (used > allowed ? " TOO MUCH: the card's memory is full, which makes the game slow." : "")
                 : Say($"the game's use is unknown (card: {n.CardMb} MB), {mods}.");
             var drawn = n.DrawCalls is { } calls && n.Triangles is { } triangles ? Say($"; {calls} draw calls, {triangles / 1e6:0.0} million triangles") : "";
+            var waiting = _timed[0] == 0 ? "" : Say($" (and {Math.Max(0, _seconds * 1000 / _frames - _times[0] / _timed[0]):0.0} ms waiting)");
+            var card = _timed[2] == 0 ? Time(2) : $"at most {Time(2)} (waiting can be in it)";
             var lines = new List<string>
             {
                 Say($"Performance over {_seconds:0} s: {_frames / _seconds:0} FPS, worst frame {_worstMs:0} ms ({_worstOwnMs:0} ms of it Tyrant's), {_slow} {(_slow == 1 ? "frame" : "frames")} over {SlowFrameMs:0} ms."),
                 Say($"  Tyrant's own code: {_own.Sum() / _frames:0.00} ms of each {_seconds * 1000 / _frames:0.0} ms frame{(parts.Count == 0 ? "" : " (" + string.Join(", ", parts) + ")")}."),
-                $"  Per frame: main thread {Time(0)}, render thread {Time(1)}, graphics card {Time(2)}{drawn}.",
+                $"  Per frame: main thread {Time(0)}{waiting}, render thread {Time(1)}, graphics card {card}{drawn}{Limit(n)}.",
                 "  Graphics memory: " + memory,
                 n.Animals is { } animals
                     ? Say($"  Animals: {animals}, of which {n.ModSpeciesAnimals} of mod species ({n.ModSpecies} species) and {n.ModSkinAnimals} with a mod skin.")
@@ -122,6 +134,14 @@ namespace Tyrant.Framework.Core
             };
             if (n.Rigs != null) lines.AddRange(n.Rigs.Lines());
             return lines;
+        }
+
+        private static string Limit(PerformanceNumbers n)
+        {
+            if (!(n.VerticalSync is { } sync)) return "";
+            var limit = sync > 0 ? "vertical sync" + (n.ScreenHz > 0 ? Say($" at {n.ScreenHz / sync:0} a second") : "")
+                : n.FrameLimit > 0 ? Say($"{n.FrameLimit} a second") : "none";
+            return "; frame limit: " + limit;
         }
 
         /// <summary>Written the same in every language, so reports can be compared.</summary>

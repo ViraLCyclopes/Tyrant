@@ -4,5 +4,6 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>Tyrant.Framework.Core</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks> <!-- RigBone: works in the game's own bone memory -->
   </PropertyGroup>
 </Project>

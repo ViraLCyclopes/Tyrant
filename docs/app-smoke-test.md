@@ -693,3 +693,10 @@ Needs the game. Steps marked **(game)** start the game.
      LOD 1, and the quills do not visibly jump.
 230. A mod with old models in `models\` (a mod made before 0.2.2 whose model was replaced): **Mod details** says how many and how large;
      **Move them to the Recycle Bin** takes them away, the line goes, and the mod's models still show in 3D. They are in the Windows Recycle Bin.
+231. **(game, ask first)** With the performance report on, a big park with rig-edited animals of several mods: the report's rig edits time is a
+     few times lower than with 0.2.6-beta. Look at the animals near and far, walking, eating and sleeping: necks, heads and tails sit as before,
+     and nothing jitters or drifts. `Latest.log` has no "Rig edits failed", "slower way" or "bone tree" line.
+232. **(game, ask first)** With such animals in the park: place new ones, sell some, change skins, also while the game is paused, let a baby grow
+     up, open and close the Nursery, then load another park. The edits stay on the right animals and the game does not crash.
+233. **(game, ask first)** With the performance report on: the "Per frame" line ends with the game's frame limit as set in its settings (vertical
+     sync with the screen's rate, a number, or none), and with vertical sync on in a small park the main thread's waiting time is large.

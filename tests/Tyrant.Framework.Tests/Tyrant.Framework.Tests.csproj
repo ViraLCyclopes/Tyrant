@@ -2,6 +2,7 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks> <!-- RigBoneTests: bones in raw memory, as in the game -->
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />

@@ -8,7 +8,7 @@ namespace Tyrant.Framework.Core
     /// Nursery preview turns its bones but never resets their positions, so a moved bone flew away). Such a channel starts from
     /// the value it had before last frame's offset instead.
     /// </summary>
-    public sealed class RigBoneState
+    public struct RigBoneState
     {
         private bool _hasFinal, _hasBase;
         private RigVector3 _finalPosition, _finalScale, _basePosition, _baseScale;

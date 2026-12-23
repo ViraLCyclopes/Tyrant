@@ -4,6 +4,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>Tyrant.Framework</RootNamespace>
     <AssemblyName>Tyrant.Framework</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks> <!-- RigBatch: the edited bones as one block of memory -->
     <Version>0.2.6</Version> <!-- = FrameworkInfo.Version (FrameworkVersionTests) -->
   </PropertyGroup>
   <ItemGroup>

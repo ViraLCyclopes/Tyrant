@@ -249,7 +249,7 @@ public class PerformanceReportTests
 
         var line = Assert.Single(report.Lines(numbers), l => l.Contains("graphics card"));
 
-        Assert.Contains("main thread 12.0 ms, render thread 5.0 ms, graphics card 20.0 ms", line);
+        Assert.Contains("main thread 12.0 ms (and 8.0 ms waiting), render thread 5.0 ms, graphics card at most 20.0 ms (waiting can be in it)", line);
         Assert.Contains("4210 draw calls, 8.1 million triangles", line);
     }
 
@@ -260,7 +260,7 @@ public class PerformanceReportTests
         report.AddFrame(0.02, Own(), new FrameTimes(10, 4, 18));
         report.AddFrame(0.02, Own(), new FrameTimes(0, 0, 0)); // the graphics driver had no answer yet
 
-        Assert.Contains(report.Lines(Numbers()), l => l.Contains("main thread 10.0 ms, render thread 4.0 ms, graphics card 18.0 ms"));
+        Assert.Contains(report.Lines(Numbers()), l => l.Contains("main thread 10.0 ms (and 10.0 ms waiting), render thread 4.0 ms, graphics card at most 18.0 ms"));
     }
 
     [Fact]
@@ -270,6 +270,42 @@ public class PerformanceReportTests
         report.AddFrame(0.02, Own());
 
         Assert.Contains(report.Lines(Numbers()), l => l.Contains("main thread unknown, render thread unknown, graphics card unknown"));
+    }
+
+    [Fact]
+    public void A_main_thread_that_never_waits_has_no_negative_waiting_time()
+    {
+        var report = new PerformanceReport();
+        report.AddFrame(0.02, Own(), new FrameTimes(20.4, 4, 18)); // measured by another clock
+
+        Assert.Contains(report.Lines(Numbers()), l => l.Contains("main thread 20.4 ms (and 0.0 ms waiting)"));
+    }
+
+    [Theory]
+    [InlineData(1, 60.0, -1, "vertical sync at 60 a second")]
+    [InlineData(2, 59.94, 144, "vertical sync at 30 a second")] // every second picture; Unity then ignores the other limit
+    [InlineData(1, 0.0, -1, "vertical sync")] // the screen's rate is not known
+    [InlineData(0, 60.0, 90, "90 a second")]
+    [InlineData(0, 60.0, -1, "none")]
+    [InlineData(0, 60.0, 0, "none")]
+    public void What_holds_the_frame_rate_back_on_purpose_is_named(int verticalSync, double screenHz, int limit, string says)
+    {
+        // Waiting for the screen looks like a slow graphics card otherwise.
+        var report = new PerformanceReport();
+        report.AddFrame(0.02, Own(), new FrameTimes(10, 4, 18));
+        var numbers = Numbers();
+        (numbers.VerticalSync, numbers.ScreenHz, numbers.FrameLimit) = (verticalSync, screenHz, limit);
+
+        Assert.Contains(report.Lines(numbers), l => l.StartsWith("  Per frame:") && l.EndsWith("; frame limit: " + says + "."));
+    }
+
+    [Fact]
+    public void An_unknown_frame_limit_is_not_mentioned()
+    {
+        var report = new PerformanceReport();
+        report.AddFrame(0.02, Own());
+
+        Assert.DoesNotContain(report.Lines(Numbers()), l => l.Contains("frame limit"));
     }
 
     [Fact]
