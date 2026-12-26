@@ -700,3 +700,5 @@ Needs the game. Steps marked **(game)** start the game.
      up, open and close the Nursery, then load another park. The edits stay on the right animals and the game does not crash.
 233. **(game, ask first)** With the performance report on: the "Per frame" line ends with the game's frame limit as set in its settings (vertical
      sync with the screen's rate, a number, or none), and with vertical sync on in a small park the main thread's waiting time is large.
+234. In a beta (a version like `0.3.0-beta`), click **Update add-on** on the Blender card: the "is older" line goes away and **Open in Blender** works.
+235. Update from a beta to its release with Tyrant in the game: the release asks once to update Tyrant in game, also when the framework number is the same.

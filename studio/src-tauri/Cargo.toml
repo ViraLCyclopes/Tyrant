@@ -1,6 +1,6 @@
 [package]
 name = "tyrant-app"
-version = "0.2.6-beta"
+version = "0.2.6"
 description = "Tyrant — modding toolkit for Prehistoric Kingdom"
 edition = "2021"
 
