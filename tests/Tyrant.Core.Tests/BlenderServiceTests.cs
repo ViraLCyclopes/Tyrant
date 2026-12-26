@@ -28,7 +28,7 @@ public class BlenderServiceTests
 
     private static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "tyrant-tests", Guid.NewGuid().ToString("N"))).FullName;
 
-    private static (BlenderEnvironment Env, FakeBlenderProcess Process, Link Link, string Exe) Env(bool running, string version = "Blender 5.2.2", string? installed = "0.1.0")
+    private static (BlenderEnvironment Env, FakeBlenderProcess Process, Link Link, string Exe) Env(bool running, string version = "Blender 5.2.2", string? installed = "0.1.0", string bundled = "0.1.0")
     {
         var programFiles = Temp();
         var dir = Directory.CreateDirectory(Path.Combine(programFiles, "Blender Foundation", "Blender 5.2")).FullName;
@@ -45,7 +45,7 @@ public class BlenderServiceTests
         }
         var zip = Path.Combine(Temp(), "tyrant_blender.zip");
         using (var a = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
-        using (var w = new StreamWriter(a.CreateEntry("blender_manifest.toml").Open())) w.Write("version = \"0.1.0\"");
+        using (var w = new StreamWriter(a.CreateEntry("blender_manifest.toml").Open())) w.Write($"version = \"{bundled}\"");
         var link = new Link(running);
         var env = new BlenderEnvironment
         {
@@ -99,6 +99,17 @@ public class BlenderServiceTests
         Assert.Equal("changed", new BlenderService(env).Status(ws).Addon);
         var ex = Assert.Throws<Tyrant.Core.Errors.TyrantException>(() => new BlenderService(env).CheckReady(ws));
         Assert.Contains("Update add-on", ex.Message);
+    }
+
+    [Fact]
+    public void A_betas_own_addon_is_current_and_open_works()
+    {
+        var (env, _, _, exe) = Env(running: false, installed: "0.2.6-beta", bundled: "0.2.6-beta");
+        var ws = Ws(out var game);
+        using var _ = game;
+
+        Assert.Equal("current", new BlenderService(env).Status(ws).Addon);
+        Assert.Equal(exe, new BlenderService(env).CheckReady(ws).Exe);
     }
 
     [Fact]

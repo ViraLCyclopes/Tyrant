@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using Tyrant.Core.Errors;
+using Tyrant.Core.Updates;
 
 namespace Tyrant.Core.Blender;
 
@@ -73,12 +74,12 @@ public static partial class BlenderAddon
         }
     }
 
+    /// <summary>Compared as release versions, so a beta's "0.2.6-beta" counts (System.Version cannot read it); an unreadable installed version is older.</summary>
     public static AddonState State(string? installed, string? bundled)
     {
         if (installed is null) return AddonState.Missing;
-        if (!Version.TryParse(installed, out var have)) return AddonState.Older;
-        if (bundled is null || !Version.TryParse(bundled, out var ship)) return AddonState.Current;
-        return have < ship ? AddonState.Older : have > ship ? AddonState.Newer : AddonState.Current;
+        if (bundled is null) return AddonState.Current;
+        return SemVer.Compare(installed, bundled) switch { < 0 => AddonState.Older, > 0 => AddonState.Newer, _ => AddonState.Current };
     }
 
     /// <summary>The "needs 5.2" message, also used by the app and CLI before opening.</summary>

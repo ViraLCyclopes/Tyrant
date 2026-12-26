@@ -31,6 +31,19 @@ describe('Session', () => {
     expect(platform.confirms[0]).toContain('0.4.0');
   });
 
+  it('offers the framework again in the release after a beta, which has the same framework number', async () => {
+    const { platform, session } = setup({ 'tyrant.frameworkOfferedFor': '0.2.6' }); // what 0.2.6-beta remembered
+    platform.confirmAnswer = false;
+    platform.version = '0.2.6';
+    session.workspace = workspaceStatus({ framework: 'outdated', frameworkInGame: '0.2.6', frameworkBundled: '0.2.6' });
+
+    await session.offerFrameworkUpdate();
+    await session.offerFrameworkUpdate();
+
+    expect(platform.confirms).toHaveLength(1);
+    expect(platform.confirms[0]).toContain('the game has an older build of it');
+  });
+
   it('accepting the framework offer runs the update job', async () => {
     const { rpc, session } = setup();
     rpc.on('dump.install', () => ({ installedLoader: false, message: 'Updated' })).on('workspace.status', () => workspaceStatus());

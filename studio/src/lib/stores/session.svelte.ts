@@ -168,13 +168,20 @@ export class Session {
     return status !== null;
   }
 
-  /** After Tyrant was updated: offer once (per bundled framework version) to bring the game's framework up to date. */
+  /**
+   * After Tyrant was updated: offer once to bring the game's framework up to date. Once per Tyrant and framework version,
+   * because a beta and its release bring different builds with the same framework number.
+   */
   async offerFrameworkUpdate(tab?: Tab): Promise<void> {
+    if (this.workspace?.framework !== 'outdated') return;
+    const tyrant = await this.platform.appVersion().catch(() => '');
     const ws = this.workspace;
-    if (!ws || ws.framework !== 'outdated' || this.store.get(FRAMEWORK_OFFERED) === ws.frameworkBundled) return;
-    this.store.set(FRAMEWORK_OFFERED, ws.frameworkBundled ?? '');
+    const offer = `${tyrant}/${ws?.frameworkBundled ?? ''}`;
+    if (ws?.framework !== 'outdated' || this.store.get(FRAMEWORK_OFFERED) === offer) return;
+    this.store.set(FRAMEWORK_OFFERED, offer);
+    const inGame = ws.frameworkInGame === ws.frameworkBundled ? 'an older build of it' : (ws.frameworkInGame ?? 'an older one');
     const yes = await this.platform.confirm(
-      `This Tyrant brings framework ${ws.frameworkBundled}; the game has ${ws.frameworkInGame ?? 'an older one'}. Update Tyrant in game now? Close the game first.`,
+      `This Tyrant brings framework ${ws.frameworkBundled}; the game has ${inGame}. Update Tyrant in game now? Close the game first.`,
       'Update Tyrant in game',
     );
     if (yes) await this.runJob('dump.install', undefined, 'Update Tyrant in game', tab);

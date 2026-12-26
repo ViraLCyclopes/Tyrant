@@ -44,6 +44,10 @@ public class BlenderAddonTests
     [InlineData("0.2.0", "0.2.0", AddonState.Current)]
     [InlineData("0.3.0", "0.2.0", AddonState.Newer)]
     [InlineData("garbage", "0.2.0", AddonState.Older)]
+    [InlineData("0.2.6-beta", "0.2.6-beta", AddonState.Current)]
+    [InlineData("0.2.5", "0.2.6-beta", AddonState.Older)]
+    [InlineData("0.2.6-beta", "0.2.6", AddonState.Older)]
+    [InlineData("0.2.6", "0.2.6-beta", AddonState.Newer)]
     public void Compares_installed_with_bundled(string? installed, string bundled, AddonState expected) =>
         Assert.Equal(expected, BlenderAddon.State(installed, bundled));
 
